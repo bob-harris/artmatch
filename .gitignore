@@ -11,6 +11,9 @@ __pycache__/
 .ruff_cache/
 .coverage
 htmlcov/
+*.egg-info/
+build/
+dist/
 
 # Sistema y editores
 .DS_Store

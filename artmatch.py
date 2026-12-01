@@ -6,16 +6,26 @@ Idea central:
   1) FILTROS DUROS: si no se cumplen, ni siquiera se consideran como candidatos.
   2) PUNTUACIÓN: entre los compatibles, se ordenan por afinidad (0 a 100).
   3) LIKES: si A le da like a B y B a A, hay match.
+
+Solo se recogen los datos que se usan en los filtros o en la puntuación.
 """
+from __future__ import annotations
+
 import json
+import os
 from datetime import date
+from enum import Enum
 from pathlib import Path
+from typing import Iterable, Optional
 
 ARCHIVO = Path("usuarios.json")
 
 HABITOS = ("nunca", "a veces", "frecuente")
 QUIERE_HIJOS = ("si", "no", "abierto")
 BUSQUEDAS = ("pareja estable", "algo casual", "amistad")
+GENEROS = ("mujer", "hombre", "no binario", "otro")
+EDAD_MINIMA = 18
+EDAD_MAXIMA = 99
 
 # Pesos de la puntuación (suman 100). Puedes cambiarlos a tu gusto.
 PESO_DISCIPLINAS = 60
@@ -27,58 +37,136 @@ PESO_CIUDAD = 10
 # ----------------------------------------------------------------------
 # CLASE USUARIO
 # ----------------------------------------------------------------------
-class Usuario:
-    def __init__(self, nombre, fecha_nacimiento, genero, ciudad, disciplinas,
-                 idiomas, busca, interesado_en, edad_min=18, edad_max=99,
-                 altura_cm=None, estado_civil="soltero/a", relacion_abierta=False,
-                 bebe="nunca", fuma="nunca", drogas="nunca",
-                 tiene_hijos=False, quiere_hijos="abierto",
-                 politica=None, religion=None):
+def _texto(valor: str, campo: str) -> str:
+    """Comprueba que el valor es texto y le quita los espacios sobrantes."""
+    if not isinstance(valor, str):
+        raise ValueError(f"'{campo}' debe ser un texto.")
+    return valor.strip()
 
-        for habito in (bebe, fuma, drogas):
-            if habito not in HABITOS:
-                raise ValueError(f"Hábito inválido '{habito}'. Opciones: {HABITOS}")
+
+def _conjunto_no_vacio(valores: Iterable[str], campo: str) -> set[str]:
+    """Normaliza una colección de textos y falla si no es válida o queda vacía."""
+    if isinstance(valores, str):
+        raise ValueError(f"'{campo}' debe ser una colección de textos, no un texto.")
+    try:
+        elementos = list(valores)
+    except TypeError as error:
+        raise ValueError(f"'{campo}' debe ser una colección de textos.") from error
+    if not all(isinstance(elemento, str) for elemento in elementos):
+        raise ValueError(f"'{campo}' solo admite textos.")
+    conjunto = {elemento.strip().lower() for elemento in elementos if elemento.strip()}
+    if not conjunto:
+        raise ValueError(f"'{campo}' no puede estar vacío.")
+    return conjunto
+
+
+class Usuario:
+    """Perfil de una persona. Valida todos los datos al construirse."""
+
+    def __init__(self, nombre: str, fecha_nacimiento: date, genero: str,
+                 ciudad: str, disciplinas: Iterable[str], idiomas: Iterable[str],
+                 busca: str, interesado_en: Iterable[str],
+                 edad_min: int = EDAD_MINIMA, edad_max: int = EDAD_MAXIMA,
+                 relacion_abierta: bool = False, bebe: str = "nunca",
+                 fuma: str = "nunca", quiere_hijos: str = "abierto",
+                 politica: Optional[str] = None,
+                 religion: Optional[str] = None) -> None:
+
+        nombre = _texto(nombre, "nombre")
+        if not nombre:
+            raise ValueError("El nombre es obligatorio.")
+
+        if not isinstance(fecha_nacimiento, date):
+            raise ValueError("fecha_nacimiento debe ser un objeto date.")
+
+        genero = _texto(genero, "genero").lower()
+        if genero not in GENEROS:
+            raise ValueError(f"Género inválido '{genero}'. Opciones: {GENEROS}")
+
+        ciudad = _texto(ciudad, "ciudad")
+        if not ciudad:
+            raise ValueError("La ciudad es obligatoria.")
+
+        disciplinas = _conjunto_no_vacio(disciplinas, "disciplinas")
+        idiomas = _conjunto_no_vacio(idiomas, "idiomas")
+
+        interesado_en = _conjunto_no_vacio(interesado_en, "interesado_en")
+        generos_desconocidos = interesado_en - set(GENEROS)
+        if generos_desconocidos:
+            raise ValueError(
+                f"Géneros no válidos en interesado_en: {sorted(generos_desconocidos)}. "
+                f"Opciones: {GENEROS}"
+            )
+
+        busca = _texto(busca, "busca").lower()
+        if busca not in BUSQUEDAS:
+            raise ValueError(f"busca inválida '{busca}'. Opciones: {BUSQUEDAS}")
+
+        quiere_hijos = _texto(quiere_hijos, "quiere_hijos").lower()
         if quiere_hijos not in QUIERE_HIJOS:
             raise ValueError(f"quiere_hijos inválido. Opciones: {QUIERE_HIJOS}")
+
+        bebe = _texto(bebe, "bebe").lower()
+        fuma = _texto(fuma, "fuma").lower()
+        for habito in (bebe, fuma):
+            if habito not in HABITOS:
+                raise ValueError(f"Hábito inválido '{habito}'. Opciones: {HABITOS}")
+
+        if not isinstance(relacion_abierta, bool):
+            raise ValueError("relacion_abierta debe ser True o False.")
+
+        for campo, valor in (("politica", politica), ("religion", religion)):
+            if valor is not None and not isinstance(valor, str):
+                raise ValueError(f"'{campo}' debe ser un texto o None.")
+
+        if not isinstance(edad_min, int) or not isinstance(edad_max, int):
+            raise ValueError("Las edades mínima y máxima deben ser números enteros.")
+
+        if not (EDAD_MINIMA <= edad_min <= edad_max <= EDAD_MAXIMA):
+            raise ValueError(
+                f"Rango de edad inválido ({edad_min}-{edad_max}): debe cumplir "
+                f"{EDAD_MINIMA} <= edad_min <= edad_max <= {EDAD_MAXIMA}."
+            )
 
         # Identidad y perfil
         self.nombre = nombre                      # se usa como identificador único
         self.fecha_nacimiento = fecha_nacimiento  # objeto date
-        self.genero = genero.lower()
-        self.ciudad = ciudad.lower()
-        self.altura_cm = altura_cm
-        self.estado_civil = estado_civil
-        self.idiomas = {i.lower() for i in idiomas}
+        self.genero = genero
+        self.ciudad = ciudad                      # se muestra tal cual se escribe
+        self.idiomas = idiomas
 
         # Intereses (alimentan la puntuación)
-        self.disciplinas = {d.lower() for d in disciplinas}
+        self.disciplinas = disciplinas
 
         # Preferencias (alimentan los filtros)
-        self.busca = busca.lower()
-        self.interesado_en = {g.lower() for g in interesado_en}
+        self.busca = busca
+        self.interesado_en = interesado_en
         self.edad_min = edad_min
         self.edad_max = edad_max
         self.relacion_abierta = relacion_abierta
-        self.tiene_hijos = tiene_hijos
         self.quiere_hijos = quiere_hijos
 
         # Hábitos
         self.bebe = bebe
         self.fuma = fuma
-        self.drogas = drogas
 
         # Datos sensibles: opcionales y NO se usan en la puntuación
         self.politica = politica
         self.religion = religion
 
+        if self.edad < EDAD_MINIMA:
+            raise ValueError(
+                f"{nombre} no es mayor de edad: la plataforma es solo para adultos."
+            )
+
     @property
-    def edad(self):
+    def edad(self) -> int:
         hoy = date.today()
         nac = self.fecha_nacimiento
         antes_de_cumple = (hoy.month, hoy.day) < (nac.month, nac.day)
         return hoy.year - nac.year - antes_de_cumple
 
-    def to_dict(self):
+    def to_dict(self) -> dict:
         datos = self.__dict__.copy()
         datos["fecha_nacimiento"] = self.fecha_nacimiento.isoformat()
         for clave in ("disciplinas", "idiomas", "interesado_en"):
@@ -86,12 +174,12 @@ class Usuario:
         return datos
 
     @classmethod
-    def from_dict(cls, datos):
+    def from_dict(cls, datos: dict) -> Usuario:
         datos = dict(datos)
         datos["fecha_nacimiento"] = date.fromisoformat(datos["fecha_nacimiento"])
         return cls(**datos)
 
-    def __str__(self):
+    def __str__(self) -> str:
         disciplinas = ", ".join(sorted(self.disciplinas))
         return f"{self.nombre} ({self.edad}, {self.ciudad}) - {disciplinas}"
 
@@ -99,7 +187,7 @@ class Usuario:
 # ----------------------------------------------------------------------
 # LÓGICA DE EMPAREJAMIENTO
 # ----------------------------------------------------------------------
-def es_compatible(a, b):
+def es_compatible(a: Usuario, b: Usuario) -> bool:
     """Filtros duros. Todos deben cumplirse, y en ambas direcciones."""
     if a.nombre == b.nombre:
         return False
@@ -126,46 +214,62 @@ def es_compatible(a, b):
     return True
 
 
-def jaccard(conjunto_a, conjunto_b):
+def jaccard(conjunto_a: set[str], conjunto_b: set[str]) -> float:
     """Compartidos / total distintos. Da un número entre 0 y 1."""
     if not conjunto_a and not conjunto_b:
         return 0.0
     return len(conjunto_a & conjunto_b) / len(conjunto_a | conjunto_b)
 
 
-def similitud_habito(x, y):
+def similitud_habito(x: str, y: str) -> float:
     """1 si son iguales, 0 si están en extremos opuestos."""
     distancia = abs(HABITOS.index(x) - HABITOS.index(y))
     return 1 - distancia / (len(HABITOS) - 1)
 
 
-def afinidad(a, b):
+def afinidad(a: Usuario, b: Usuario) -> int:
     """Puntuación de 0 a 100 entre dos usuarios ya compatibles."""
     habitos = (similitud_habito(a.bebe, b.bebe) +
                similitud_habito(a.fuma, b.fuma)) / 2
+    misma_ciudad = a.ciudad.casefold() == b.ciudad.casefold()
     puntos = (PESO_DISCIPLINAS * jaccard(a.disciplinas, b.disciplinas)
               + PESO_IDIOMAS * jaccard(a.idiomas, b.idiomas)
               + PESO_HABITOS * habitos
-              + PESO_CIUDAD * (a.ciudad == b.ciudad))
+              + PESO_CIUDAD * misma_ciudad)
     return round(puntos)
 
 
 # ----------------------------------------------------------------------
 # PLATAFORMA (guarda usuarios, likes y matches)
 # ----------------------------------------------------------------------
-class Plataforma:
-    def __init__(self):
-        self.usuarios = {}   # nombre -> Usuario
-        self.likes = set()   # pares (quien_da_like, quien_lo_recibe)
+class DatosInvalidos(Exception):
+    """El archivo no existe, no es JSON válido o no tiene el esquema esperado."""
 
-    def agregar_usuario(self, usuario):
+
+class ResultadoLike(Enum):
+    """Resultado de intentar dar un like."""
+    MATCH = "match"
+    LIKE = "like"
+    INCOMPATIBLE = "incompatible"
+    NO_EXISTE = "no existe"
+
+
+class Plataforma:
+    def __init__(self) -> None:
+        self.usuarios: dict[str, Usuario] = {}    # nombre -> Usuario
+        self.likes: set[tuple[str, str]] = set()  # (quien_da_like, quien_lo_recibe)
+
+    def agregar_usuario(self, usuario: Usuario) -> bool:
         if usuario.nombre in self.usuarios:
             print(f"Ya existe un usuario llamado {usuario.nombre}.")
             return False
         self.usuarios[usuario.nombre] = usuario
         return True
 
-    def sugerencias(self, nombre, cantidad=5):
+    def sugerencias(self, nombre: str,
+                    cantidad: int = 5) -> list[tuple[int, Usuario]]:
+        if nombre not in self.usuarios:
+            raise KeyError(f"No existe el usuario {nombre!r}")
         yo = self.usuarios[nombre]
         candidatos = [(afinidad(yo, otro), otro)
                       for otro in self.usuarios.values()
@@ -173,48 +277,100 @@ class Plataforma:
         candidatos.sort(key=lambda par: par[0], reverse=True)
         return candidatos[:cantidad]
 
-    def dar_like(self, de, a):
-        """Devuelve True si hay match (like mutuo)."""
+    def dar_like(self, de: str, a: str) -> ResultadoLike:
+        """Registra el like y dice qué ha pasado (match, like, error)."""
         if de not in self.usuarios or a not in self.usuarios:
-            print("Usuario no encontrado.")
-            return False
+            return ResultadoLike.NO_EXISTE
         if not es_compatible(self.usuarios[de], self.usuarios[a]):
-            print("Estos perfiles no son compatibles.")
-            return False
+            return ResultadoLike.INCOMPATIBLE
         self.likes.add((de, a))
-        return (a, de) in self.likes
+        if (a, de) in self.likes:
+            return ResultadoLike.MATCH
+        return ResultadoLike.LIKE
 
-    def matches_de(self, nombre):
+    def matches_de(self, nombre: str) -> list[str]:
         return sorted(a for (de, a) in self.likes
                       if de == nombre and (a, de) in self.likes)
 
-    def guardar(self, ruta=ARCHIVO):
+    def guardar(self, ruta: Path = ARCHIVO) -> None:
+        """Escribe primero a un temporal y luego lo renombra: nunca deja un JSON a medias."""
         datos = {
             "usuarios": [u.to_dict() for u in self.usuarios.values()],
             "likes": [list(par) for par in sorted(self.likes)],
         }
-        ruta.write_text(json.dumps(datos, ensure_ascii=False, indent=2),
-                        encoding="utf-8")
+        ruta = Path(ruta)
+        temporal = ruta.with_name(ruta.name + ".tmp")
+        contenido = json.dumps(datos, ensure_ascii=False, indent=2) + "\n"
+        temporal.write_text(contenido, encoding="utf-8")
+        os.replace(temporal, ruta)
 
     @classmethod
-    def cargar(cls, ruta=ARCHIVO):
-        datos = json.loads(ruta.read_text(encoding="utf-8"))
+    def cargar(cls, ruta: Path = ARCHIVO) -> Plataforma:
+        """Carga y valida el archivo. Si algo no cuadra, lanza DatosInvalidos."""
+        ruta = Path(ruta)
+        try:
+            texto = ruta.read_text(encoding="utf-8")
+        except OSError as error:
+            raise DatosInvalidos(f"No se pudo leer {ruta}: {error}") from error
+        except UnicodeDecodeError as error:
+            raise DatosInvalidos(f"{ruta} no está codificado en UTF-8: {error}") from error
+
+        try:
+            datos = json.loads(texto)
+        except json.JSONDecodeError as error:
+            raise DatosInvalidos(f"{ruta} no contiene JSON válido: {error}") from error
+
+        if not isinstance(datos, dict):
+            raise DatosInvalidos(f"{ruta} debe contener un objeto JSON.")
+        faltan = {"usuarios", "likes"} - set(datos)
+        if faltan:
+            raise DatosInvalidos(f"Faltan claves en {ruta}: {sorted(faltan)}")
+
+        usuarios = datos["usuarios"]
+        likes = datos["likes"]
+        if not isinstance(usuarios, list) or not isinstance(likes, list):
+            raise DatosInvalidos("'usuarios' y 'likes' deben ser listas.")
+
         plataforma = cls()
-        for d in datos["usuarios"]:
-            plataforma.agregar_usuario(Usuario.from_dict(d))
-        plataforma.likes = {tuple(par) for par in datos["likes"]}
+        for posicion, perfil in enumerate(usuarios):
+            if not isinstance(perfil, dict):
+                raise DatosInvalidos(
+                    f"El usuario en la posición {posicion} no es un objeto."
+                )
+            try:
+                usuario = Usuario.from_dict(perfil)
+            except (TypeError, ValueError, KeyError) as error:
+                raise DatosInvalidos(
+                    f"Usuario inválido en la posición {posicion}: {error}"
+                ) from error
+            if usuario.nombre in plataforma.usuarios:
+                raise DatosInvalidos(
+                    f"Nombre repetido en la posición {posicion}: {usuario.nombre!r}"
+                )
+            plataforma.agregar_usuario(usuario)
+
+        for posicion, par in enumerate(likes):
+            if (not isinstance(par, (list, tuple)) or len(par) != 2
+                    or not all(isinstance(nombre, str) for nombre in par)):
+                raise DatosInvalidos(f"Like inválido en la posición {posicion}: {par!r}")
+            de, a = par
+            if de not in plataforma.usuarios or a not in plataforma.usuarios:
+                raise DatosInvalidos(
+                    f"El like {par!r} apunta a un usuario que no existe."
+                )
+            plataforma.likes.add((de, a))
         return plataforma
 
 
 # ----------------------------------------------------------------------
 # DATOS DE PRUEBA (todos ficticios)
 # ----------------------------------------------------------------------
-def crear_datos_demo():
+def crear_datos_demo() -> Plataforma:
     p = Plataforma()
     perfiles = [
         Usuario("Lucía", date(1995, 4, 12), "mujer", "Madrid",
                 {"pintura", "ilustración", "fotografía"}, {"español", "inglés"},
-                "pareja estable", {"hombre"}, 28, 40, altura_cm=165),
+                "pareja estable", {"hombre"}, 28, 40),
         Usuario("Mateo", date(1993, 9, 3), "hombre", "Madrid",
                 {"pintura", "escultura", "fotografía"},
                 {"español", "inglés", "francés"},
@@ -246,7 +402,7 @@ def crear_datos_demo():
 # ----------------------------------------------------------------------
 # ENTRADA DE DATOS POR CONSOLA
 # ----------------------------------------------------------------------
-def pedir_texto(mensaje, obligatorio=True):
+def pedir_texto(mensaje: str, obligatorio: bool = True) -> str:
     while True:
         valor = input(mensaje).strip()
         if valor or not obligatorio:
@@ -254,7 +410,7 @@ def pedir_texto(mensaje, obligatorio=True):
         print("Este dato es obligatorio.")
 
 
-def pedir_opcion(mensaje, opciones):
+def pedir_opcion(mensaje: str, opciones: tuple[str, ...]) -> str:
     while True:
         valor = input(f"{mensaje} ({' / '.join(opciones)}): ").strip().lower()
         valor = valor.replace("í", "i")   # acepta "sí" como "si"
@@ -263,11 +419,11 @@ def pedir_opcion(mensaje, opciones):
         print(f"Elige una de estas opciones: {', '.join(opciones)}")
 
 
-def pedir_si_no(mensaje):
+def pedir_si_no(mensaje: str) -> bool:
     return pedir_opcion(mensaje, ("si", "no")) == "si"
 
 
-def pedir_numero(mensaje, minimo, maximo):
+def pedir_numero(mensaje: str, minimo: int, maximo: int) -> int:
     while True:
         try:
             valor = int(input(mensaje))
@@ -279,7 +435,7 @@ def pedir_numero(mensaje, minimo, maximo):
         print(f"Debe estar entre {minimo} y {maximo}.")
 
 
-def pedir_fecha(mensaje):
+def pedir_fecha(mensaje: str) -> date:
     while True:
         try:
             return date.fromisoformat(input(f"{mensaje} (AAAA-MM-DD): ").strip())
@@ -287,7 +443,7 @@ def pedir_fecha(mensaje):
             print("Formato no válido. Ejemplo: 1995-04-12")
 
 
-def pedir_lista(mensaje):
+def pedir_lista(mensaje: str) -> list[str]:
     while True:
         elementos = [x.strip() for x in
                      input(f"{mensaje} (separados por comas): ").split(",")
@@ -297,7 +453,7 @@ def pedir_lista(mensaje):
         print("Escribe al menos un elemento.")
 
 
-def crear_usuario_interactivo(plataforma):
+def crear_usuario_interactivo(plataforma: Plataforma) -> Optional[Usuario]:
     """Pregunta todos los datos por consola y añade el perfil a la plataforma."""
     print("\n--- Crear perfil ---")
     nombre = pedir_texto("Nombre (será tu identificador): ")
@@ -306,34 +462,33 @@ def crear_usuario_interactivo(plataforma):
         return None
 
     fecha = pedir_fecha("Fecha de nacimiento")
-    genero = pedir_texto("Género con el que te identificas: ")
+    genero = pedir_opcion("Género con el que te identificas", GENEROS)
     ciudad = pedir_texto("Ciudad: ")
     disciplinas = pedir_lista("Disciplinas artísticas que te interesan")
     idiomas = pedir_lista("Idiomas que hablas")
     busca = pedir_opcion("¿Qué buscas?", BUSQUEDAS)
     interesado_en = pedir_lista("Géneros en los que estás interesado/a")
-    edad_min = pedir_numero("Edad mínima de tus matches: ", 18, 99)
-    edad_max = pedir_numero("Edad máxima de tus matches: ", edad_min, 99)
+    edad_min = pedir_numero("Edad mínima de tus matches: ", EDAD_MINIMA, EDAD_MAXIMA)
+    edad_max = pedir_numero("Edad máxima de tus matches: ", edad_min, EDAD_MAXIMA)
     relacion_abierta = pedir_si_no("¿Buscas una relación abierta?")
-    tiene_hijos = pedir_si_no("¿Tienes hijos?")
     quiere_hijos = pedir_opcion("¿Quieres tener hijos?", QUIERE_HIJOS)
     bebe = pedir_opcion("¿Bebes alcohol?", HABITOS)
     fuma = pedir_opcion("¿Fumas?", HABITOS)
-    drogas = pedir_opcion("¿Consumes drogas?", HABITOS)
-    altura = pedir_numero("Altura en cm (0 para no indicarla): ", 0, 250) or None
-    estado_civil = pedir_texto("Estado civil: ")
 
     print("Los siguientes datos son opcionales (Enter para saltarlos).")
     politica = pedir_texto("Orientación política: ", obligatorio=False) or None
     religion = pedir_texto("Orientación religiosa: ", obligatorio=False) or None
 
-    usuario = Usuario(nombre, fecha, genero, ciudad, disciplinas, idiomas, busca,
-                      interesado_en, edad_min, edad_max, altura, estado_civil,
-                      relacion_abierta, bebe, fuma, drogas, tiene_hijos,
-                      quiere_hijos, politica, religion)
-
-    if usuario.edad < 18:
-        print("Hay que ser mayor de edad para registrarse.")
+    try:
+        usuario = Usuario(
+            nombre=nombre, fecha_nacimiento=fecha, genero=genero, ciudad=ciudad,
+            disciplinas=disciplinas, idiomas=idiomas, busca=busca,
+            interesado_en=interesado_en, edad_min=edad_min, edad_max=edad_max,
+            relacion_abierta=relacion_abierta, bebe=bebe, fuma=fuma,
+            quiere_hijos=quiere_hijos, politica=politica, religion=religion,
+        )
+    except ValueError as error:
+        print(f"No se pudo crear el perfil: {error}")
         return None
 
     plataforma.agregar_usuario(usuario)
@@ -344,7 +499,7 @@ def crear_usuario_interactivo(plataforma):
 # ----------------------------------------------------------------------
 # MENÚS DE CONSOLA
 # ----------------------------------------------------------------------
-def menu_usuario(plataforma, yo):
+def menu_usuario(plataforma: Plataforma, yo: str) -> None:
     while True:
         print(f"\n[{yo}] 1) Ver sugerencias  2) Dar like  3) Ver matches  0) Volver")
         opcion = input("> ").strip()
@@ -357,13 +512,15 @@ def menu_usuario(plataforma, yo):
                 print(f"  {puntos:>3} pts  {otro}")
         elif opcion == "2":
             objetivo = input("¿A quién das like? ").strip()
-            if objetivo not in plataforma.usuarios:
-                print("Ese usuario no existe.")
-            elif plataforma.dar_like(yo, objetivo):
+            resultado = plataforma.dar_like(yo, objetivo)
+            if resultado is ResultadoLike.MATCH:
                 print(f"¡Match con {objetivo}!")
+            elif resultado is ResultadoLike.LIKE:
+                print("Like registrado.")
+            elif resultado is ResultadoLike.INCOMPATIBLE:
+                print("Estos perfiles no son compatibles.")
             else:
-                print("Like registrado." if (yo, objetivo) in plataforma.likes
-                      else "No se pudo registrar el like.")
+                print("Ese usuario no existe.")
         elif opcion == "3":
             matches = plataforma.matches_de(yo)
             print("Tus matches:", ", ".join(matches) if matches else "ninguno aún")
@@ -373,7 +530,7 @@ def menu_usuario(plataforma, yo):
             print("Opción no válida.")
 
 
-def menu_principal(plataforma):
+def menu_principal(plataforma: Plataforma) -> None:
     while True:
         print("\n=== ArtMatch ===")
         print("1) Entrar como usuario  2) Crear perfil  3) Listar usuarios  "
@@ -402,8 +559,26 @@ def menu_principal(plataforma):
             print("Opción no válida.")
 
 
-def main():
-    plataforma = Plataforma.cargar() if ARCHIVO.exists() else crear_datos_demo()
+def iniciar_plataforma(ruta: Path = ARCHIVO) -> Plataforma:
+    """Carga los datos guardados o, si faltan o están dañados, arranca con la demo."""
+    ruta = Path(ruta)
+    if not ruta.exists():
+        return crear_datos_demo()
+    try:
+        return Plataforma.cargar(ruta)
+    except DatosInvalidos as error:
+        respaldo = ruta.with_name(f"{ruta.stem}.corrupto{ruta.suffix}")
+        try:
+            os.replace(ruta, respaldo)
+            detalle = f"Se ha guardado una copia en {respaldo}."
+        except OSError:
+            detalle = "No se pudo apartar el archivo dañado."
+        print(f"\nAviso: {error}\n{detalle} Se empieza con los datos de ejemplo.")
+        return crear_datos_demo()
+
+
+def main() -> None:
+    plataforma = iniciar_plataforma()
     menu_principal(plataforma)
 
 
