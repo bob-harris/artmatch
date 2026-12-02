@@ -1,5 +1,7 @@
 # ArtMatch (versión consola)
 
+[![tests](https://github.com/bob-harris/artmatch/actions/workflows/tests.yml/badge.svg)](https://github.com/bob-harris/artmatch/actions/workflows/tests.yml)
+
 Motor de afinidad para una app de citas **exclusiva para artistas**: las personas
 hacen match según las disciplinas artísticas que comparten y sus preferencias
 personales. Esta primera fase es un programa de consola escrito solo con Python;
