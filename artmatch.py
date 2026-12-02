@@ -459,6 +459,39 @@ def ask_yes_no(message: str) -> bool:
     return ask_option(message, ("yes", "no")) == "yes"
 
 
+def _normalise_gender(value: str) -> str:
+    """Turn common variants (plurals, nonbinary) into a model value."""
+    normalised = " ".join(value.strip().lower().replace("-", " ").split())
+    aliases = {
+        "women": "woman",
+        "men": "man",
+        "non binary": "non-binary",
+        "nonbinary": "non-binary",
+    }
+    return aliases.get(normalised, normalised)
+
+
+def ask_gender(message: str, options: tuple[str, ...] = GENDERS) -> str:
+    """Ask for one gender, accepting plurals and any capitalisation."""
+    while True:
+        value = _normalise_gender(input(f"{message} ({' / '.join(options)}): "))
+        if value in options:
+            return value
+        print(f"Choose one of: {', '.join(options)}")
+
+
+def ask_genders(message: str,
+                options: tuple[str, ...] = GENDERS) -> set[str]:
+    """Ask for several genders and re-ask if any value is not valid."""
+    while True:
+        values = {_normalise_gender(item) for item in ask_list(message)}
+        unknown = values - set(options)
+        if not unknown:
+            return values
+        print(f"Unknown option(s): {', '.join(sorted(unknown))}. "
+              f"Choose from: {', '.join(options)}")
+
+
 def ask_number(message: str, minimum: int, maximum: int) -> int:
     while True:
         try:
@@ -498,12 +531,12 @@ def create_user_interactive(platform: Platform) -> Optional[User]:
         return None
 
     birth_date = ask_date("Date of birth")
-    gender = ask_option("Gender you identify with", GENDERS)
+    gender = ask_gender("Gender you identify with")
     city = ask_text("City: ")
     disciplines = ask_list("Artistic disciplines you are interested in")
     languages = ask_list("Languages you speak")
     looking_for = ask_option("What are you looking for?", LOOKING_FOR)
-    interested_in = ask_list("Genders you are interested in")
+    interested_in = ask_genders("Genders you are interested in")
     min_age = ask_number("Minimum age for your matches: ", MIN_AGE, MAX_AGE)
     max_age = ask_number("Maximum age for your matches: ", min_age, MAX_AGE)
     open_relationship = ask_yes_no("Are you looking for an open relationship?")

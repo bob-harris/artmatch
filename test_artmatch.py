@@ -5,8 +5,9 @@ from datetime import date
 import pytest
 
 from artmatch import (GENDERS, InvalidDataError, LikeResult, LOOKING_FOR,
-                      Platform, User, affinity, create_demo_data,
-                      habit_similarity, is_compatible, jaccard, start_platform)
+                      Platform, User, affinity, ask_gender, ask_genders,
+                      create_demo_data, habit_similarity, is_compatible,
+                      jaccard, start_platform)
 
 
 def make_user(name="A", **changes):
@@ -123,6 +124,24 @@ def test_model_normalises_text():
 def test_city_keeps_its_capitalisation():
     user = make_user(city="Buenos Aires")
     assert "Buenos Aires" in str(user)
+
+
+# --- console input ------------------------------------------------------
+def test_gender_identity_accepts_plurals_and_case(monkeypatch):
+    monkeypatch.setattr("builtins.input", lambda _: "Women")
+    assert ask_gender("Gender") == "woman"
+
+
+def test_interested_in_accepts_plurals_and_case(monkeypatch):
+    monkeypatch.setattr("builtins.input", lambda _: "Women, MEn, NONBINARY")
+    assert ask_genders("Genders") == {"woman", "man", "non-binary"}
+
+
+def test_interested_in_reasks_after_an_invalid_value(monkeypatch, capsys):
+    answers = iter(["cats", "non-binary"])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+    assert ask_genders("Genders") == {"non-binary"}
+    assert "Unknown option" in capsys.readouterr().out
 
 
 # --- user --------------------------------------------------------------

@@ -42,6 +42,8 @@ Who are you? Lucia
 
 Names are **case- and accent-insensitive**: `Lucia`, `lucia` and `Lucía` all
 refer to the same profile, so logging in does not depend on how you type a name.
+The gender questions also accept the plural forms `women` and `men`, as well as
+`nonbinary`, and will ask again if a value is not valid.
 
 ## What this project practises
 
