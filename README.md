@@ -54,6 +54,7 @@ menú), persistencia en JSON con escritura atómica, tests automáticos con
 | `test_artmatch.py` | Tests de la lógica, validación y persistencia |
 | `pyproject.toml` | Metadatos del paquete y configuración de `pytest` |
 | `requirements.txt` | Dependencias de desarrollo (`pytest`) |
+| `LICENSE` | Licencia MIT |
 | `.github/workflows/tests.yml` | CI: ejecuta los tests en Python 3.10, 3.11 y 3.12 |
 
 ## Cómo ejecutarlo
@@ -111,3 +112,7 @@ que cumplir el RGPD (consentimiento explícito, derecho de borrado, etc.).
 - Chat entre matches, denuncias y bloqueo de perfiles.
 - Distancia real entre ciudades en lugar de comparar nombres.
 - Recuperar "¿tienes hijos?" como preferencia mutua si el producto la necesita.
+
+## Licencia
+
+Distribuido bajo la licencia MIT. Consulta el archivo [`LICENSE`](LICENSE).
