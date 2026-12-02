@@ -31,7 +31,8 @@ $ python artmatch.py
 1) Log in  2) Create profile  3) List users  4) Save  0) Save and exit
 > 1
 Who are you? Lucia
-[Lucia] 1) See suggestions  2) Send a like  3) See matches  0) Back
+[Lucia] 1) See suggestions  2) Send a like  3) See matches
+          4) Edit profile  5) Delete account  0) Back
 > 1
    70 pts  Hugo (29, Madrid) - comics, illustration, painting
    61 pts  Mateo (33, Madrid) - painting, photography, sculpture
@@ -48,6 +49,12 @@ so `Lucia`, `lucia` and `Lucía` all refer to the same profile and logging in do
 not depend on how you type a name. Existing profiles are normalised when loaded.
 The gender questions also accept the plural forms `women` and `men`, as well as
 `nonbinary`, and will ask again if a value is not valid.
+
+Inside your profile you can change any field with `4) Edit profile`: name, city,
+date of birth, gender, interests, dating goal, age range and the rest of the
+preferences. If you rename your profile, your existing likes and matches follow
+the new name. With `5) Delete account` the profile and every like sent or
+received by it are removed after a confirmation; this cannot be undone.
 
 ## What this project practises
 
@@ -76,16 +83,17 @@ python artmatch.py
 ```
 
 The first run loads the sample profiles. From the menu you can create new
-profiles, see suggestions, send likes and check your matches.
+profiles, edit or delete your account, see suggestions, send likes and check
+your matches.
 
 On startup the program tells you whether it loaded `users.json` or started with
 the sample data. Changes to `create_demo_data()` only appear when there is no
 saved file: delete `users.json` to see the sample profiles again.
 
-Changes are saved to `users.json` automatically after creating a profile or
-sending a like, so closing the terminal does not lose them. The file always lives
-next to `artmatch.py`, no matter which directory you launch it from. The `4`
-option saves on demand and `0` saves and exits.
+Changes are saved to `users.json` automatically after creating, editing or
+deleting a profile and after sending a like, so closing the terminal does not
+lose them. The file always lives next to `artmatch.py`, no matter which directory
+you launch it from. The `4` option saves on demand and `0` saves and exits.
 
 If `users.json` is damaged or does not have the expected format, the program
 moves it aside as `users.corrupt.json`, warns you and starts with the sample data
@@ -107,8 +115,9 @@ All profiles are fictional. **Only data that is used** by the filters or the
 score is collected: height, marital status and drug use are not requested.
 Political and religious orientation are optional and **not used in the score**.
 `users.json` is listed in `.gitignore`, so local data is never pushed to the
-repository. If the app were released with real people it would have to comply
-with the GDPR (explicit consent, right to erasure, etc.).
+repository. The `5) Delete account` option removes a profile and all its likes,
+covering the right to erasure. If the app were released with real people it
+would also have to comply with the rest of the GDPR (explicit consent, etc.).
 
 ## Design decisions
 

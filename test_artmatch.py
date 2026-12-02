@@ -397,6 +397,56 @@ def test_incompatible_like_is_not_stored():
     assert ("a", "b") not in platform.likes
 
 
+def test_update_user_changes_preferences():
+    platform = platform_with_pair()
+    updated = platform.update_user("A", looking_for="friendship",
+                                   city="Bilbao")
+    assert updated.looking_for == "friendship"
+    assert updated.city == "bilbao"
+    assert platform.get_user("A") is updated
+
+
+def test_update_user_remaps_likes_after_a_rename():
+    platform = platform_with_pair()
+    platform.like("A", "B")
+    platform.like("B", "A")
+
+    updated = platform.update_user("A", name="C")
+
+    assert updated.display_name == "C"
+    assert not platform.has_user("A")
+    assert platform.likes == {("c", "b"), ("b", "c")}
+    assert platform.matches_for("C") == ["b"]
+    assert platform.matches_for("B") == ["c"]
+
+
+def test_update_user_rejects_a_duplicate_name():
+    platform = platform_with_pair()
+    with pytest.raises(ValueError, match="already exists"):
+        platform.update_user("A", name="B")
+    assert platform.has_user("A")
+    assert platform.has_user("B")
+
+
+def test_delete_user_removes_the_profile_and_related_likes():
+    platform = platform_with_pair()
+    platform.add_user(make_user("C", gender="woman", interested_in={"man"}))
+    platform.like("A", "B")
+    platform.like("B", "A")
+    platform.like("B", "C")
+
+    assert platform.delete_user("A") is True
+    assert not platform.has_user("A")
+    assert platform.likes == {("b", "c")}
+    assert platform.matches_for("B") == []
+
+
+def test_delete_unknown_user_returns_false():
+    platform = platform_with_pair()
+    assert platform.delete_user("Nobody") is False
+    assert len(platform.users) == 2
+
+
 # --- automatic saving ---------------------------------------------------
 def test_data_file_is_absolute():
     assert DATA_FILE.is_absolute()
@@ -474,6 +524,48 @@ def test_like_explains_why_profiles_are_incompatible(
     assert "not compatible: A is not interested in people whose gender is 'other'" in (
         capsys.readouterr().out
     )
+
+
+def test_user_menu_edits_a_preference_and_saves_it(
+        tmp_path, monkeypatch, capsys):
+    platform = platform_with_pair()
+    path = tmp_path / "users.json"
+    answers = iter(["4", "7", "friendship", "0", "0"])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+
+    user_menu(platform, "A", path)
+
+    assert platform.get_user("A").looking_for == "friendship"
+    assert Platform.load(path).get_user("A").looking_for == "friendship"
+    assert "Updated looking for: friendship" in capsys.readouterr().out
+
+
+def test_user_menu_deletes_the_account_and_its_likes(
+        tmp_path, monkeypatch, capsys):
+    platform = platform_with_pair()
+    platform.like("A", "B")
+    path = tmp_path / "users.json"
+    answers = iter(["5", "yes"])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+
+    user_menu(platform, "A", path)
+
+    saved = Platform.load(path)
+    assert not saved.has_user("A")
+    assert saved.likes == set()
+    assert "Your account has been deleted." in capsys.readouterr().out
+
+
+def test_user_menu_can_cancel_deleting_the_account(
+        tmp_path, monkeypatch, capsys):
+    platform = platform_with_pair()
+    answers = iter(["5", "no", "0"])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+
+    user_menu(platform, "A", tmp_path / "users.json")
+
+    assert platform.has_user("A")
+    assert "Account not deleted." in capsys.readouterr().out
 
 
 # --- persistence -------------------------------------------------------

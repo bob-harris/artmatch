@@ -351,6 +351,38 @@ class Platform:
             key=str.casefold,
         )
 
+    def update_user(self, user_name: str, **changes) -> User:
+        """Validate and apply changes to a profile, remapping likes if renamed."""
+        current = self.get_user(user_name)
+        data = current.to_dict()
+        data.update(changes)
+        if isinstance(data.get("birth_date"), date):
+            data["birth_date"] = data["birth_date"].isoformat()
+        updated = User.from_dict(data)
+
+        old_key, new_key = current.key, updated.key
+        if new_key != old_key and new_key in self.users:
+            raise ValueError(f"A user named {updated.display_name} already exists.")
+        if new_key != old_key:
+            self.likes = {
+                (new_key if sender == old_key else sender,
+                 new_key if receiver == old_key else receiver)
+                for sender, receiver in self.likes
+            }
+            del self.users[old_key]
+        self.users[new_key] = updated
+        return updated
+
+    def delete_user(self, name: str) -> bool:
+        """Remove a profile and every like sent or received by it."""
+        key = _key(name)
+        if key not in self.users:
+            return False
+        del self.users[key]
+        self.likes = {(sender, receiver) for sender, receiver in self.likes
+                      if sender != key and receiver != key}
+        return True
+
     def save(self, path: Path = DATA_FILE) -> None:
         """Write to a temporary file and rename it: never leaves a half-written JSON."""
         data = {
@@ -602,6 +634,111 @@ def create_user_interactive(platform: Platform,
     return user
 
 
+EDITABLE_FIELDS = (
+    ("name", "Name"),
+    ("birth_date", "Date of birth"),
+    ("gender", "Gender"),
+    ("city", "City"),
+    ("disciplines", "Artistic disciplines"),
+    ("languages", "Languages"),
+    ("looking_for", "Looking for"),
+    ("interested_in", "Interested in"),
+    ("age_range", "Age range"),
+    ("open_relationship", "Open relationship"),
+    ("wants_children", "Wants children"),
+    ("drinks", "Drinks"),
+    ("smokes", "Smokes"),
+    ("politics", "Politics"),
+    ("religion", "Religion"),
+)
+
+
+def _format_profile_field(user: User, field: str) -> str:
+    """Current value of a profile field, ready to print in the menu."""
+    if field == "age_range":
+        return f"{user.min_age}-{user.max_age}"
+    if field == "name":
+        return user.display_name
+    if field == "city":
+        return user.display_city
+    value = getattr(user, field)
+    if field == "birth_date":
+        return f"{value.isoformat()} (age {user.age})"
+    if isinstance(value, set):
+        return ", ".join(sorted(value))
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    if value is None or value == "":
+        return "(not set)"
+    return str(value)
+
+
+def _ask_new_profile_value(field: str):
+    """Ask for a new value using the same prompts as profile creation."""
+    prompts = {
+        "name": lambda: ask_text("New name: "),
+        "birth_date": lambda: ask_date("New date of birth"),
+        "gender": lambda: ask_gender("New gender"),
+        "city": lambda: ask_text("New city: "),
+        "disciplines": lambda: ask_list("New artistic disciplines"),
+        "languages": lambda: ask_list("New languages"),
+        "looking_for": lambda: ask_option("New dating goal", LOOKING_FOR),
+        "interested_in": lambda: ask_genders("New genders you are interested in"),
+        "open_relationship": lambda: ask_yes_no(
+            "Are you looking for an open relationship?"
+        ),
+        "wants_children": lambda: ask_option(
+            "Do you want to have children?", WANTS_CHILDREN
+        ),
+        "drinks": lambda: ask_option("Do you drink alcohol?", HABITS),
+        "smokes": lambda: ask_option("Do you smoke?", HABITS),
+        "politics": lambda: ask_text(
+            "New political orientation: ", required=False
+        ) or None,
+        "religion": lambda: ask_text(
+            "New religious orientation: ", required=False
+        ) or None,
+    }
+    return prompts[field]()
+
+
+def edit_profile_interactive(platform: Platform, name: str,
+                             path: Path = DATA_FILE) -> str:
+    """Let the user change any field. Returns the (possibly new) display name."""
+    while True:
+        user = platform.get_user(name)
+        print("\n--- Edit profile ---")
+        for index, (field, label) in enumerate(EDITABLE_FIELDS, start=1):
+            print(f"{index:>2}) {label}: {_format_profile_field(user, field)}")
+        print(" 0) Back")
+
+        option = input("> ").strip()
+        if option == "0":
+            return user.display_name
+        if not option.isdigit() or not 1 <= int(option) <= len(EDITABLE_FIELDS):
+            print("Invalid option.")
+            continue
+
+        field, label = EDITABLE_FIELDS[int(option) - 1]
+        if field == "age_range":
+            min_age = ask_number("New minimum age: ", MIN_AGE, MAX_AGE)
+            max_age = ask_number("New maximum age: ", min_age, MAX_AGE)
+            changes = {"min_age": min_age, "max_age": max_age}
+        else:
+            changes = {field: _ask_new_profile_value(field)}
+
+        try:
+            updated = platform.update_user(name, **changes)
+        except ValueError as error:
+            print(f"Could not update the profile: {error}")
+            continue
+
+        save_platform(platform, path)
+        name = updated.display_name
+        print(f"Updated {label.lower()}: "
+              f"{_format_profile_field(updated, field)}")
+
+
 # ----------------------------------------------------------------------
 # CONSOLE MENUS
 # ----------------------------------------------------------------------
@@ -609,7 +746,8 @@ def user_menu(platform: Platform, name: str,
               path: Path = DATA_FILE) -> None:
     while True:
         print(f"\n[{name}] 1) See suggestions  2) Send a like  "
-              "3) See matches  0) Back")
+              "3) See matches")
+        print("          4) Edit profile  5) Delete account  0) Back")
         option = input("> ").strip()
 
         if option == "1":
@@ -651,6 +789,15 @@ def user_menu(platform: Platform, name: str,
             names = ", ".join(platform.get_user(match).display_name
                               for match in matches)
             print("Your matches:", names if matches else "none yet")
+        elif option == "4":
+            name = edit_profile_interactive(platform, name, path)
+        elif option == "5":
+            if ask_yes_no("Delete your account and all your likes?"):
+                platform.delete_user(name)
+                save_platform(platform, path)
+                print("Your account has been deleted.")
+                break
+            print("Account not deleted.")
         elif option == "0":
             break
         elif platform.has_user(option):
