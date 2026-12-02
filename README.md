@@ -71,9 +71,13 @@ Requires Python 3.10 or later.
 python artmatch.py
 ```
 
-The first run loads 8 fictional profiles. On exit the program saves `users.json`,
-and later runs load that file. From the menu you can create new profiles, see
-suggestions, send likes and check your matches.
+The first run loads 8 fictional profiles. From the menu you can create new
+profiles, see suggestions, send likes and check your matches.
+
+Changes are saved to `users.json` automatically after creating a profile or
+sending a like, so closing the terminal does not lose them. The file always lives
+next to `artmatch.py`, no matter which directory you launch it from. The `4`
+option saves on demand and `0` saves and exits.
 
 If `users.json` is damaged or does not have the expected format, the program
 moves it aside as `users.corrupt.json`, warns you and starts with the sample data

@@ -4,10 +4,11 @@ from datetime import date
 
 import pytest
 
-from artmatch import (GENDERS, InvalidDataError, LikeResult, LOOKING_FOR,
-                      Platform, User, affinity, ask_gender, ask_genders,
-                      create_demo_data, habit_similarity, is_compatible,
-                      jaccard, start_platform)
+from artmatch import (DATA_FILE, GENDERS, InvalidDataError, LikeResult,
+                      LOOKING_FOR, Platform, User, affinity, ask_gender,
+                      ask_genders, create_demo_data, create_user_interactive,
+                      habit_similarity, is_compatible, jaccard, main_menu,
+                      start_platform, user_menu)
 
 
 def make_user(name="A", **changes):
@@ -352,6 +353,47 @@ def test_incompatible_like_is_not_stored():
     platform.users["b"].looking_for = "friendship"
     assert platform.like("A", "B") is LikeResult.INCOMPATIBLE
     assert ("a", "b") not in platform.likes
+
+
+# --- automatic saving ---------------------------------------------------
+def test_data_file_is_absolute():
+    assert DATA_FILE.is_absolute()
+    assert DATA_FILE.name == "users.json"
+
+
+def test_creating_a_profile_saves_it_immediately(tmp_path, monkeypatch):
+    answers = iter([
+        "Pako", "1985-03-15", "Man", "Edinburgh", "Music, Cinema",
+        "Italian, Spanish, English", "Open to see where things go", "Women",
+        "28", "50", "No", "No", "Never", "Never", "", "Spiritual",
+    ])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+    path = tmp_path / "users.json"
+
+    user = create_user_interactive(Platform(), path)
+
+    assert user is not None
+    assert Platform.load(path).has_user("Pako")
+
+
+def test_sending_a_like_saves_it_immediately(tmp_path, monkeypatch):
+    answers = iter(["2", "B", "0"])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+    path = tmp_path / "users.json"
+
+    user_menu(platform_with_pair(), "A", path)
+
+    assert ("a", "b") in Platform.load(path).likes
+
+
+def test_main_menu_suggests_logging_in_when_a_name_is_typed(
+        tmp_path, monkeypatch, capsys):
+    answers = iter(["A", "0"])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+
+    main_menu(platform_with_pair(), tmp_path / "users.json")
+
+    assert "Choose 1) Log in first" in capsys.readouterr().out
 
 
 # --- persistence -------------------------------------------------------

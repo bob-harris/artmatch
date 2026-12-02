@@ -19,7 +19,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Iterable, Optional
 
-DATA_FILE = Path("users.json")
+DATA_FILE = Path(__file__).resolve().with_name("users.json")
 
 HABITS = ("never", "sometimes", "often")
 WANTS_CHILDREN = ("yes", "no", "open")
@@ -522,7 +522,16 @@ def ask_list(message: str) -> list[str]:
         print("Enter at least one item.")
 
 
-def create_user_interactive(platform: Platform) -> Optional[User]:
+def save_platform(platform: Platform, path: Path = DATA_FILE) -> None:
+    """Save the current state, reporting write errors without crashing."""
+    try:
+        platform.save(path)
+    except OSError as error:
+        print(f"Warning: could not save the data to {path}: {error}")
+
+
+def create_user_interactive(platform: Platform,
+                            path: Path = DATA_FILE) -> Optional[User]:
     """Ask for all the data in the console and add the profile to the platform."""
     print("\n--- Create profile ---")
     name = ask_text("Name (your identifier): ")
@@ -561,6 +570,7 @@ def create_user_interactive(platform: Platform) -> Optional[User]:
         return None
 
     platform.add_user(user)
+    save_platform(platform, path)
     print(f"Profile created for {name}.")
     return user
 
@@ -568,7 +578,8 @@ def create_user_interactive(platform: Platform) -> Optional[User]:
 # ----------------------------------------------------------------------
 # CONSOLE MENUS
 # ----------------------------------------------------------------------
-def user_menu(platform: Platform, name: str) -> None:
+def user_menu(platform: Platform, name: str,
+              path: Path = DATA_FILE) -> None:
     while True:
         print(f"\n[{name}] 1) See suggestions  2) Send a like  "
               "3) See matches  0) Back")
@@ -591,6 +602,8 @@ def user_menu(platform: Platform, name: str) -> None:
                 print("These profiles are not compatible.")
             else:
                 print("That user does not exist.")
+            if result in (LikeResult.MATCH, LikeResult.LIKE):
+                save_platform(platform, path)
         elif option == "3":
             matches = platform.matches_for(name)
             print("Your matches:", ", ".join(matches) if matches else "none yet")
@@ -600,7 +613,7 @@ def user_menu(platform: Platform, name: str) -> None:
             print("Invalid option.")
 
 
-def main_menu(platform: Platform) -> None:
+def main_menu(platform: Platform, path: Path = DATA_FILE) -> None:
     while True:
         print("\n=== ArtMatch ===")
         print("1) Log in  2) Create profile  3) List users  4) Save  "
@@ -610,21 +623,23 @@ def main_menu(platform: Platform) -> None:
         if option == "1":
             name = input("Who are you? ").strip()
             if platform.has_user(name):
-                user_menu(platform, platform.get_user(name).name)
+                user_menu(platform, platform.get_user(name).name, path)
             else:
                 print("That user does not exist.")
         elif option == "2":
-            create_user_interactive(platform)
+            create_user_interactive(platform, path)
         elif option == "3":
             for user in platform.users.values():
                 print(" ", user)
         elif option == "4":
-            platform.save()
-            print(f"Saved to {DATA_FILE}")
+            save_platform(platform, path)
+            print(f"Saved to {path}")
         elif option == "0":
-            platform.save()
-            print(f"Saved to {DATA_FILE}. See you soon!")
+            save_platform(platform, path)
+            print(f"Saved to {path}. See you soon!")
             break
+        elif platform.has_user(option):
+            print("That is a user name. Choose 1) Log in first.")
         else:
             print("Invalid option.")
 
@@ -649,7 +664,11 @@ def start_platform(path: Path = DATA_FILE) -> Platform:
 
 def main() -> None:
     platform = start_platform()
-    main_menu(platform)
+    try:
+        main_menu(platform)
+    except (KeyboardInterrupt, EOFError):
+        save_platform(platform)
+        print(f"\nSaved to {DATA_FILE}. See you soon!")
 
 
 if __name__ == "__main__":
