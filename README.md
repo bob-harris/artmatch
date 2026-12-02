@@ -1,79 +1,81 @@
-# ArtMatch (versión consola)
+# ArtMatch (console version)
 
 [![tests](https://github.com/bob-harris/artmatch/actions/workflows/tests.yml/badge.svg)](https://github.com/bob-harris/artmatch/actions/workflows/tests.yml)
 
-Motor de afinidad para una app de citas **exclusiva para artistas**: las personas
-hacen match según las disciplinas artísticas que comparten y sus preferencias
-personales. Esta primera fase es un programa de consola escrito solo con Python;
-la interfaz web llegará en una fase posterior.
+Affinity engine for a dating app **exclusively for artists**: people match based
+on the artistic disciplines they share and their personal preferences. This
+first phase is a console program written in pure Python; the web interface will
+come in a later phase.
 
-## Cómo funciona
+## How it works
 
-El emparejamiento tiene tres pasos:
+Matching happens in three steps:
 
-1. **Filtros duros.** Un perfil solo se considera candidato si se cumplen, en
-   ambas direcciones: interés mutuo por el género del otro, rangos de edad,
-   mismo tipo de búsqueda, misma postura sobre relaciones abiertas, hijos no
-   incompatibles y al menos un idioma en común.
-2. **Puntuación de afinidad (0-100).** Entre los candidatos compatibles se
-   puntúan las disciplinas compartidas (60), los idiomas (15), los hábitos de
-   beber y fumar (15) y la ciudad (10). Las disciplinas e idiomas se miden con el
-   índice de Jaccard: elementos compartidos entre elementos distintos en total.
-3. **Likes y matches.** Si A le da like a B y B a A, hay match.
+1. **Hard filters.** A profile is only considered a candidate if both directions
+   pass: mutual interest in each other's gender, age ranges, the same kind of
+   relationship, the same stance on open relationships, compatible views on
+   children, and at least one language in common.
+2. **Affinity score (0-100).** Among compatible candidates, points are awarded
+   for shared disciplines (60), languages (15), drinking and smoking habits (15)
+   and city (10). Disciplines and languages use the Jaccard index: shared items
+   over total distinct items.
+3. **Likes and matches.** If A likes B and B likes A, it is a match.
 
-## Ejemplo de uso
+## Example run
 
 ```text
 $ python artmatch.py
 
 === ArtMatch ===
-1) Entrar como usuario  2) Crear perfil  3) Listar usuarios  4) Guardar  0) Guardar y salir
+1) Log in  2) Create profile  3) List users  4) Save  0) Save and exit
 > 1
-¿Quién eres? Lucía
-[Lucía] 1) Ver sugerencias  2) Dar like  3) Ver matches  0) Volver
+Who are you? Lucia
+[Lucia] 1) See suggestions  2) Send a like  3) See matches  0) Back
 > 1
-   70 pts  Hugo (29, Madrid) - cómic, ilustración, pintura
-   61 pts  Mateo (33, Madrid) - escultura, fotografía, pintura
-   42 pts  Dani (32, Valencia) - cine, fotografía, guion
-   19 pts  Iván (36, Sevilla) - cine, música, producción musical
+   70 pts  Hugo (29, Madrid) - comics, illustration, painting
+   61 pts  Mateo (33, Madrid) - painting, photography, sculpture
+   42 pts  Dani (32, Valencia) - film, photography, screenwriting
+   19 pts  Ivan (36, Seville) - film, music, music production
 ```
 
-(Salida real con los datos de ejemplo en diciembre de 2026; las edades cambian
-con el tiempo.)
+(Actual output with the sample data in December 2026; ages change over time.)
 
-## Qué practica este proyecto
+Names are **case- and accent-insensitive**: `Lucia`, `lucia` and `Lucía` all
+refer to the same profile, so logging in does not depend on how you type a name.
 
-Programación orientada a objetos (`Usuario`, `Plataforma`), conjuntos y
-diccionarios, filtrado y ordenación, **validación en el modelo** (no solo en el
-menú), persistencia en JSON con escritura atómica, tests automáticos con
-`pytest` e integración continua con GitHub Actions.
+## What this project practises
 
-## Estructura
+Object-oriented programming (`User`, `Platform`), sets and dictionaries,
+filtering and sorting, **validation in the model** (not only in the menu), JSON
+persistence with atomic writes, automated tests with `pytest` and continuous
+integration with GitHub Actions.
 
-| Archivo | Contenido |
+## Project structure
+
+| File | Contents |
 | --- | --- |
-| `artmatch.py` | Modelo de datos, lógica de afinidad, persistencia y consola |
-| `test_artmatch.py` | Tests de la lógica, validación y persistencia |
-| `pyproject.toml` | Metadatos del paquete y configuración de `pytest` |
-| `requirements.txt` | Dependencias de desarrollo (`pytest`) |
-| `LICENSE` | Licencia MIT |
-| `.github/workflows/tests.yml` | CI: ejecuta los tests en Python 3.10, 3.11 y 3.12 |
+| `artmatch.py` | Data model, affinity logic, persistence and console UI |
+| `test_artmatch.py` | Tests for the logic, validation and persistence |
+| `pyproject.toml` | Package metadata and `pytest` configuration |
+| `requirements.txt` | Development dependencies (`pytest`) |
+| `LICENSE` | MIT license |
+| `.github/workflows/tests.yml` | CI: runs the tests on Python 3.10, 3.11 and 3.12 |
 
-## Cómo ejecutarlo
+## Running it
 
-Requiere Python 3.10 o superior.
+Requires Python 3.10 or later.
 
 ```bash
 python artmatch.py
 ```
 
-La primera vez carga 8 perfiles ficticios. Al salir se guarda `usuarios.json`
-y en las siguientes ejecuciones se carga ese archivo. Desde el menú se pueden
-crear perfiles nuevos, ver sugerencias, dar like y consultar los matches.
+The first run loads 8 fictional profiles. On exit the program saves `users.json`,
+and later runs load that file. From the menu you can create new profiles, see
+suggestions, send likes and check your matches.
 
-Si `usuarios.json` está dañado o no tiene el formato esperado, el programa lo
-aparta como `usuarios.corrupto.json`, avisa y arranca con los datos de ejemplo
-para no bloquearse.
+If `users.json` is damaged or does not have the expected format, the program
+moves it aside as `users.corrupt.json`, warns you and starts with the sample data
+so it never gets stuck.
 
 ## Tests
 
@@ -82,39 +84,41 @@ pip install -r requirements.txt
 pytest -v
 ```
 
-La integración continua ejecuta la misma orden en cada `push` y en cada pull
+Continuous integration runs the same command on every push and every pull
 request.
 
-## Privacidad
+## Privacy
 
-Todos los perfiles son ficticios. **Solo se recogen los datos que se usan** en
-los filtros o en la puntuación: no se piden altura, estado civil ni consumo de
-drogas. La orientación política y la religiosa son opcionales y **no se usan en
-la puntuación**. `usuarios.json` está en `.gitignore`, así que los datos locales
-nunca se suben al repositorio. Si la app se publicara con personas reales habría
-que cumplir el RGPD (consentimiento explícito, derecho de borrado, etc.).
+All profiles are fictional. **Only data that is used** by the filters or the
+score is collected: height, marital status and drug use are not requested.
+Political and religious orientation are optional and **not used in the score**.
+`users.json` is listed in `.gitignore`, so local data is never pushed to the
+repository. If the app were released with real people it would have to comply
+with the GDPR (explicit consent, right to erasure, etc.).
 
-## Decisiones de diseño
+## Design decisions
 
-- Los filtros duros son **simétricos**: si cualquiera de los dos perfiles no
-  encaja, no hay candidato.
-- `dar_like` devuelve un `ResultadoLike` (`MATCH`, `LIKE`, `INCOMPATIBLE` o
-  `NO_EXISTE`) en lugar de un booleano, para no confundir un error con "like
-  registrado sin match".
-- `guardar` escribe primero en un archivo temporal y luego lo renombra con
-  `os.replace`: un corte a mitad de escritura no deja el JSON truncado.
-- `cargar` valida el esquema completo (claves, tipos, perfiles y que los likes
-  apunten a usuarios existentes) y lanza `DatosInvalidos` si algo no cuadra.
+- Hard filters are **symmetric**: if either profile does not fit, there is no
+  candidate.
+- `like` returns a `LikeResult` (`MATCH`, `LIKE`, `INCOMPATIBLE` or
+  `UNKNOWN_USER`) instead of a boolean, so an error is never confused with a
+  like that was recorded without a match.
+- `save` first writes to a temporary file and then renames it with `os.replace`:
+  an interruption mid-write never leaves the JSON truncated.
+- `load` validates the whole schema (keys, types, profiles and that every like
+  points to an existing user) and raises `InvalidDataError` if anything is off.
+- Names are identified by a canonical key that ignores case and accents, which
+  also prevents duplicate profiles such as `Martin` and `martin`.
 
-## Próximas fases
+## Next phases
 
-- Base de datos SQL en lugar de un archivo JSON.
-- Servidor con Django y autenticación de usuarios.
-- Interfaz web (HTML, CSS y JavaScript).
-- Chat entre matches, denuncias y bloqueo de perfiles.
-- Distancia real entre ciudades en lugar de comparar nombres.
-- Recuperar "¿tienes hijos?" como preferencia mutua si el producto la necesita.
+- An SQL database instead of a JSON file.
+- A Django server with user authentication.
+- A web interface (HTML, CSS and JavaScript).
+- Chat between matches, reporting and blocking profiles.
+- Real distance between cities instead of comparing names.
+- Bring back "do you have children?" as a mutual preference if the product needs it.
 
-## Licencia
+## License
 
-Distribuido bajo la licencia MIT. Consulta el archivo [`LICENSE`](LICENSE).
+Distributed under the MIT license. See the [`LICENSE`](LICENSE) file.

@@ -1,8 +1,8 @@
-# Datos personales: no se versionan nunca
-usuarios.json
-usuarios.*.json
+# Personal data: never versioned
+users.json
+users.*.json
 
-# Entornos virtuales y caché de Python
+# Virtual environments and Python caches
 .venv/
 venv/
 __pycache__/
@@ -15,7 +15,7 @@ htmlcov/
 build/
 dist/
 
-# Sistema y editores
+# System and editors
 .DS_Store
 .idea/
 .vscode/

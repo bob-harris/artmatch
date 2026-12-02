@@ -1,389 +1,451 @@
-"""Tests de ArtMatch. Ejecutar con:  pytest -v"""
+"""ArtMatch tests. Run with:  pytest -v"""
 import json
 from datetime import date
 
 import pytest
 
-from artmatch import (DatosInvalidos, Plataforma, ResultadoLike, Usuario,
-                      afinidad, crear_datos_demo, es_compatible,
-                      iniciar_plataforma, jaccard, similitud_habito)
+from artmatch import (GENDERS, InvalidDataError, LikeResult, LOOKING_FOR,
+                      Platform, User, affinity, create_demo_data,
+                      habit_similarity, is_compatible, jaccard, start_platform)
 
 
-def hacer_usuario(nombre="A", **cambios):
-    """Crea un usuario base y permite cambiar solo lo que cada test necesita."""
-    datos = dict(
-        nombre=nombre, fecha_nacimiento=date(1995, 1, 1), genero="mujer",
-        ciudad="Madrid", disciplinas={"pintura"}, idiomas={"español"},
-        busca="pareja estable", interesado_en={"hombre"}, edad_min=18, edad_max=99,
+def make_user(name="A", **changes):
+    """Create a base user and override only what each test needs."""
+    data = dict(
+        name=name, birth_date=date(1995, 1, 1), gender="woman",
+        city="Madrid", disciplines={"painting"}, languages={"spanish"},
+        looking_for="long-term relationship", interested_in={"man"},
+        min_age=18, max_age=99,
     )
-    datos.update(cambios)
-    return Usuario(**datos)
+    data.update(changes)
+    return User(**data)
 
 
-def pareja_compatible():
-    a = hacer_usuario("A", genero="mujer", interesado_en={"hombre"})
-    b = hacer_usuario("B", genero="hombre", interesado_en={"mujer"})
+def compatible_pair():
+    a = make_user("A", gender="woman", interested_in={"man"})
+    b = make_user("B", gender="man", interested_in={"woman"})
     return a, b
 
 
-def plataforma_con_pareja():
-    p = Plataforma()
-    a, b = pareja_compatible()
-    p.agregar_usuario(a)
-    p.agregar_usuario(b)
-    return p
+def platform_with_pair():
+    platform = Platform()
+    a, b = compatible_pair()
+    platform.add_user(a)
+    platform.add_user(b)
+    return platform
 
 
-# --- jaccard y hábitos -------------------------------------------------
-def test_jaccard_conjuntos_iguales():
+# --- jaccard and habits ------------------------------------------------
+def test_jaccard_identical_sets():
     assert jaccard({"a", "b"}, {"a", "b"}) == 1.0
 
 
-def test_jaccard_sin_nada_en_comun():
+def test_jaccard_nothing_in_common():
     assert jaccard({"a"}, {"b"}) == 0.0
 
 
-def test_jaccard_parcial():
+def test_jaccard_partial_overlap():
     assert jaccard({"a", "b"}, {"b", "c"}) == pytest.approx(1 / 3)
 
 
-def test_jaccard_conjuntos_vacios():
+def test_jaccard_empty_sets():
     assert jaccard(set(), set()) == 0.0
 
 
-def test_similitud_habito():
-    assert similitud_habito("nunca", "nunca") == 1
-    assert similitud_habito("nunca", "frecuente") == 0
-    assert similitud_habito("nunca", "a veces") == 0.5
+def test_habit_similarity():
+    assert habit_similarity("never", "never") == 1
+    assert habit_similarity("never", "often") == 0
+    assert habit_similarity("never", "sometimes") == 0.5
 
 
-# --- validación del modelo ---------------------------------------------
-@pytest.mark.parametrize("cambios", [
-    {"busca": "lo que sea"},
-    {"genero": "gato"},
-    {"quiere_hijos": "quizas"},
-    {"bebe": "siempre"},
-    {"fuma": "siempre"},
-    {"relacion_abierta": "si"},
-    {"relacion_abierta": 1},
-    {"nombre": "   "},
-    {"ciudad": "   "},
-    {"disciplinas": set()},
-    {"idiomas": set()},
-    {"interesado_en": set()},
-    {"interesado_en": {"marciano"}},
-    {"edad_min": 17},
-    {"edad_max": 100},
-    {"edad_min": 40, "edad_max": 30},
-    {"nombre": 5},
-    {"genero": 5},
-    {"ciudad": 5},
-    {"busca": 5},
-    {"quiere_hijos": 5},
-    {"bebe": 5},
-    {"fuma": 5},
-    {"politica": 5},
+# --- model validation --------------------------------------------------
+@pytest.mark.parametrize("changes", [
+    {"looking_for": "whatever"},
+    {"gender": "cat"},
+    {"wants_children": "maybe"},
+    {"drinks": "always"},
+    {"smokes": "always"},
+    {"open_relationship": "yes"},
+    {"open_relationship": 1},
+    {"name": "   "},
+    {"city": "   "},
+    {"disciplines": set()},
+    {"languages": set()},
+    {"interested_in": set()},
+    {"interested_in": {"martian"}},
+    {"min_age": 17},
+    {"max_age": 100},
+    {"min_age": 40, "max_age": 30},
+    {"name": 5},
+    {"gender": 5},
+    {"city": 5},
+    {"looking_for": 5},
+    {"wants_children": 5},
+    {"drinks": 5},
+    {"smokes": 5},
+    {"politics": 5},
     {"religion": 5},
-    {"edad_min": "18"},
-    {"edad_max": 99.5},
-    {"disciplinas": "pintura"},
-    {"idiomas": "español"},
-    {"interesado_en": "hombre"},
+    {"min_age": "18"},
+    {"max_age": 99.5},
+    {"disciplines": "painting"},
+    {"languages": "spanish"},
+    {"interested_in": "man"},
 ])
-def test_el_modelo_rechaza_datos_invalidos(cambios):
+def test_model_rejects_invalid_data(changes):
     with pytest.raises(ValueError):
-        hacer_usuario(**cambios)
+        make_user(**changes)
 
 
-def test_el_modelo_rechaza_menores_de_edad():
-    with pytest.raises(ValueError, match="mayor de edad"):
-        hacer_usuario(fecha_nacimiento=date(date.today().year - 17, 1, 1))
+def test_model_rejects_minors():
+    with pytest.raises(ValueError, match="adult"):
+        make_user(birth_date=date(date.today().year - 17, 1, 1))
 
 
-def test_el_modelo_rechaza_fechas_futuras():
-    with pytest.raises(ValueError, match="mayor de edad"):
-        hacer_usuario(fecha_nacimiento=date(date.today().year + 1, 1, 1))
+def test_model_rejects_future_birth_dates():
+    with pytest.raises(ValueError, match="adult"):
+        make_user(birth_date=date(date.today().year + 1, 1, 1))
 
 
-def test_fecha_nacimiento_debe_ser_date():
-    with pytest.raises(ValueError, match="objeto date"):
-        hacer_usuario(fecha_nacimiento="1995-01-01")
+def test_birth_date_must_be_a_date():
+    with pytest.raises(ValueError, match="date object"):
+        make_user(birth_date="1995-01-01")
 
 
-def test_los_textos_se_normalizan():
-    usuario = hacer_usuario(genero="MUJER", busca="PAREJA ESTABLE",
-                            quiere_hijos="ABIERTO", bebe="NUNCA")
-    assert usuario.genero == "mujer"
-    assert usuario.busca == "pareja estable"
-    assert usuario.quiere_hijos == "abierto"
-    assert usuario.bebe == "nunca"
+def test_model_normalises_text():
+    user = make_user(gender="WOMAN", looking_for="LONG-TERM RELATIONSHIP",
+                     wants_children="OPEN", drinks="NEVER")
+    assert user.gender == "woman"
+    assert user.looking_for == "long-term relationship"
+    assert user.wants_children == "open"
+    assert user.drinks == "never"
 
 
-def test_la_ciudad_se_muestra_tal_como_se_escribio():
-    usuario = hacer_usuario(ciudad="Buenos Aires")
-    assert "Buenos Aires" in str(usuario)
+def test_city_keeps_its_capitalisation():
+    user = make_user(city="Buenos Aires")
+    assert "Buenos Aires" in str(user)
 
 
-# --- usuario -----------------------------------------------------------
-def test_habito_invalido_lanza_error():
+# --- user --------------------------------------------------------------
+def test_invalid_habit_raises():
     with pytest.raises(ValueError):
-        hacer_usuario(bebe="siempre")
+        make_user(drinks="always")
 
 
-def test_ida_y_vuelta_a_diccionario():
-    original = hacer_usuario("A", disciplinas={"pintura", "danza"},
-                             politica="verde")
-    copia = Usuario.from_dict(original.to_dict())
-    assert copia.to_dict() == original.to_dict()
+def test_dictionary_round_trip():
+    original = make_user("A", disciplines={"painting", "dance"},
+                         politics="green")
+    copy = User.from_dict(original.to_dict())
+    assert copy.to_dict() == original.to_dict()
 
 
-def test_el_diccionario_no_guarda_datos_que_no_se_usan():
-    claves = set(hacer_usuario().to_dict())
-    assert claves == {
-        "nombre", "fecha_nacimiento", "genero", "ciudad", "idiomas",
-        "disciplinas", "busca", "interesado_en", "edad_min", "edad_max",
-        "relacion_abierta", "quiere_hijos", "bebe", "fuma",
-        "politica", "religion",
+def test_dictionary_does_not_store_unused_data():
+    keys = set(make_user().to_dict())
+    assert keys == {
+        "name", "birth_date", "gender", "city", "languages", "disciplines",
+        "looking_for", "interested_in", "min_age", "max_age",
+        "open_relationship", "wants_children", "drinks", "smokes",
+        "politics", "religion",
     }
 
 
-# --- filtros duros -----------------------------------------------------
-def test_pareja_base_es_compatible():
-    a, b = pareja_compatible()
-    assert es_compatible(a, b) and es_compatible(b, a)
+# --- case-insensitive names --------------------------------------------
+def test_user_lookup_ignores_case():
+    platform = Platform()
+    platform.add_user(make_user("Martin"))
+    assert platform.has_user("martin")
+    assert platform.has_user("MARTIN")
+    assert platform.get_user("mArTiN").name == "Martin"
 
 
-def test_no_es_compatible_consigo_mismo():
-    a, _ = pareja_compatible()
-    assert not es_compatible(a, a)
+def test_user_lookup_ignores_accents():
+    platform = Platform()
+    platform.add_user(make_user("Lucia"))
+    assert platform.get_user("Lucía").name == "Lucia"
 
 
-def test_genero_no_deseado():
-    a, b = pareja_compatible()
-    b.interesado_en = {"hombre"}   # B ya no está interesado en mujeres
-    assert not es_compatible(a, b)
+def test_duplicate_names_are_rejected_regardless_of_case():
+    platform = Platform()
+    platform.add_user(make_user("Martin"))
+    assert platform.add_user(make_user("martin")) is False
 
 
-def test_fuera_de_rango_de_edad():
-    a, b = pareja_compatible()
-    a.edad_max = 20
-    assert not es_compatible(a, b)
+def test_likes_and_matches_ignore_name_case():
+    platform = platform_with_pair()
+    assert platform.like("a", "b") is LikeResult.LIKE
+    assert platform.like("B", "A") is LikeResult.MATCH
+    assert platform.matches_for("a") == ["B"]
 
 
-def test_los_limites_de_edad_son_inclusivos():
-    a, b = pareja_compatible()
-    a.edad_min = a.edad_max = b.edad
-    b.edad_min = b.edad_max = a.edad
-    assert es_compatible(a, b)
-
-
-def test_distinta_busqueda():
-    a, b = pareja_compatible()
-    b.busca = "algo casual"
-    assert not es_compatible(a, b)
-
-
-def test_hijos_incompatibles():
-    a, b = pareja_compatible()
-    a.quiere_hijos, b.quiere_hijos = "si", "no"
-    assert not es_compatible(a, b)
-
-
-def test_hijos_abierto_es_compatible():
-    a, b = pareja_compatible()
-    a.quiere_hijos, b.quiere_hijos = "si", "abierto"
-    assert es_compatible(a, b)
-
-
-def test_sin_idioma_en_comun():
-    a, b = pareja_compatible()
-    b.idiomas = {"francés"}
-    assert not es_compatible(a, b)
-
-
-def test_distinta_postura_relacion_abierta():
-    a, b = pareja_compatible()
-    b.relacion_abierta = True
-    assert not es_compatible(a, b)
-
-
-# --- puntuación --------------------------------------------------------
-def test_afinidad_dentro_de_rango():
-    a, b = pareja_compatible()
-    assert 0 <= afinidad(a, b) <= 100
-
-
-def test_afinidad_es_simetrica():
-    a, b = pareja_compatible()
-    assert afinidad(a, b) == afinidad(b, a)
-
-
-def test_mas_disciplinas_comunes_mas_puntos():
-    a = hacer_usuario("A", disciplinas={"pintura", "danza"})
-    poco = hacer_usuario("B", genero="hombre", disciplinas={"pintura", "cine"})
-    mucho = hacer_usuario("C", genero="hombre", disciplinas={"pintura", "danza"})
-    assert afinidad(a, mucho) > afinidad(a, poco)
-
-
-def test_los_datos_sensibles_no_cambian_la_puntuacion():
-    a, b = pareja_compatible()
-    antes = afinidad(a, b)
-    a.politica, b.politica = "izquierda", "derecha"
-    a.religion, b.religion = "atea", "católica"
-    assert afinidad(a, b) == antes
-
-
-def test_la_ciudad_no_distingue_mayusculas_al_puntuar():
-    a, b = pareja_compatible()
-    a.ciudad = "MADRID"
-    assert afinidad(a, b) == 100
-
-
-# --- plataforma --------------------------------------------------------
-def test_no_se_permiten_nombres_repetidos():
-    p = plataforma_con_pareja()
-    assert p.agregar_usuario(hacer_usuario("A")) is False
-    assert len(p.usuarios) == 2
-
-
-def test_sugerencias_ordenadas_de_mayor_a_menor():
-    p = Plataforma()
-    p.agregar_usuario(hacer_usuario("A", disciplinas={"pintura", "danza"}))
-    p.agregar_usuario(hacer_usuario("B", genero="hombre",
-                                    interesado_en={"mujer"},
-                                    disciplinas={"pintura"}))
-    p.agregar_usuario(hacer_usuario("C", genero="hombre",
-                                    interesado_en={"mujer"},
-                                    disciplinas={"pintura", "danza"}))
-    nombres = [otro.nombre for _, otro in p.sugerencias("A")]
-    assert nombres == ["C", "B"]
-
-
-def test_sugerencias_de_usuario_inexistente():
+def test_unknown_user_lookup_raises():
     with pytest.raises(KeyError):
-        Plataforma().sugerencias("Nadie")
+        Platform().get_user("Nobody")
 
 
-def test_like_unilateral_no_es_match():
-    p = plataforma_con_pareja()
-    assert p.dar_like("A", "B") is ResultadoLike.LIKE
-    assert p.matches_de("A") == []
+# --- hard filters ------------------------------------------------------
+def test_base_pair_is_compatible():
+    a, b = compatible_pair()
+    assert is_compatible(a, b) and is_compatible(b, a)
 
 
-def test_like_mutuo_es_match():
-    p = plataforma_con_pareja()
-    p.dar_like("A", "B")
-    assert p.dar_like("B", "A") is ResultadoLike.MATCH
-    assert p.matches_de("A") == ["B"]
-    assert p.matches_de("B") == ["A"]
+def test_user_is_not_compatible_with_itself():
+    a, _ = compatible_pair()
+    assert not is_compatible(a, a)
 
 
-def test_like_a_usuario_inexistente():
-    p = plataforma_con_pareja()
-    assert p.dar_like("A", "Z") is ResultadoLike.NO_EXISTE
+def test_gender_not_wanted():
+    a, b = compatible_pair()
+    b.interested_in = {"man"}   # B is no longer interested in women
+    assert not is_compatible(a, b)
 
 
-def test_like_incompatible_no_se_registra():
-    p = plataforma_con_pareja()
-    p.usuarios["B"].busca = "amistad"
-    assert p.dar_like("A", "B") is ResultadoLike.INCOMPATIBLE
-    assert ("A", "B") not in p.likes
+def test_outside_age_range():
+    a, b = compatible_pair()
+    a.max_age = 20
+    assert not is_compatible(a, b)
 
 
-# --- persistencia ------------------------------------------------------
-def test_guardar_y_cargar(tmp_path):
-    p = plataforma_con_pareja()
-    p.dar_like("A", "B")
-    ruta = tmp_path / "datos.json"
-    p.guardar(ruta)
-
-    q = Plataforma.cargar(ruta)
-    assert set(q.usuarios) == {"A", "B"}
-    assert q.likes == {("A", "B")}
-    assert q.usuarios["A"].disciplinas == {"pintura"}
+def test_age_limits_are_inclusive():
+    a, b = compatible_pair()
+    a.min_age = a.max_age = b.age
+    b.min_age = b.max_age = a.age
+    assert is_compatible(a, b)
 
 
-def test_guardar_no_deja_archivos_temporales(tmp_path):
-    p = plataforma_con_pareja()
-    ruta = tmp_path / "datos.json"
-    p.guardar(ruta)
-    assert sorted(archivo.name for archivo in tmp_path.iterdir()) == ["datos.json"]
+def test_different_looking_for():
+    a, b = compatible_pair()
+    b.looking_for = "something casual"
+    assert not is_compatible(a, b)
 
 
-def test_guardar_sobrescribe_sin_corromper_el_archivo(tmp_path):
-    ruta = tmp_path / "datos.json"
-    p = plataforma_con_pareja()
-    p.guardar(ruta)
-    p.agregar_usuario(hacer_usuario("C"))
-    p.guardar(ruta)
-    assert set(Plataforma.cargar(ruta).usuarios) == {"A", "B", "C"}
+def test_children_incompatible():
+    a, b = compatible_pair()
+    a.wants_children, b.wants_children = "yes", "no"
+    assert not is_compatible(a, b)
 
 
-def test_cargar_json_corrupto(tmp_path):
-    ruta = tmp_path / "datos.json"
-    ruta.write_text("{esto no es json", encoding="utf-8")
-    with pytest.raises(DatosInvalidos):
-        Plataforma.cargar(ruta)
+def test_open_to_children_is_compatible():
+    a, b = compatible_pair()
+    a.wants_children, b.wants_children = "yes", "open"
+    assert is_compatible(a, b)
 
 
-def test_cargar_archivo_inexistente(tmp_path):
-    with pytest.raises(DatosInvalidos):
-        Plataforma.cargar(tmp_path / "no-existe.json")
+def test_no_common_language():
+    a, b = compatible_pair()
+    b.languages = {"french"}
+    assert not is_compatible(a, b)
 
 
-def test_cargar_esquema_incompleto(tmp_path):
-    ruta = tmp_path / "datos.json"
-    ruta.write_text('{"usuarios": []}', encoding="utf-8")
-    with pytest.raises(DatosInvalidos):
-        Plataforma.cargar(ruta)
+def test_different_open_relationship_stance():
+    a, b = compatible_pair()
+    b.open_relationship = True
+    assert not is_compatible(a, b)
 
 
-def test_cargar_usuario_invalido(tmp_path):
-    ruta = tmp_path / "datos.json"
-    datos = {"usuarios": [{"nombre": "A"}], "likes": []}
-    ruta.write_text(json.dumps(datos), encoding="utf-8")
-    with pytest.raises(DatosInvalidos):
-        Plataforma.cargar(ruta)
+# --- scoring -----------------------------------------------------------
+def test_affinity_stays_in_range():
+    a, b = compatible_pair()
+    assert 0 <= affinity(a, b) <= 100
 
 
-def test_cargar_perfil_con_datos_invalidos(tmp_path):
-    perfil = hacer_usuario().to_dict()
-    perfil["genero"] = "gato"
-    ruta = tmp_path / "datos.json"
-    ruta.write_text(json.dumps({"usuarios": [perfil], "likes": []}), encoding="utf-8")
-    with pytest.raises(DatosInvalidos):
-        Plataforma.cargar(ruta)
+def test_affinity_is_symmetric():
+    a, b = compatible_pair()
+    assert affinity(a, b) == affinity(b, a)
 
 
-def test_cargar_like_a_usuario_inexistente(tmp_path):
-    ruta = tmp_path / "datos.json"
-    p = plataforma_con_pareja()
-    p.guardar(ruta)
-    datos = json.loads(ruta.read_text(encoding="utf-8"))
-    datos["likes"].append(["A", "Z"])
-    ruta.write_text(json.dumps(datos), encoding="utf-8")
-    with pytest.raises(DatosInvalidos):
-        Plataforma.cargar(ruta)
+def test_more_shared_disciplines_scores_higher():
+    a = make_user("A", disciplines={"painting", "dance"})
+    few = make_user("B", gender="man", disciplines={"painting", "film"})
+    many = make_user("C", gender="man", disciplines={"painting", "dance"})
+    assert affinity(a, many) > affinity(a, few)
 
 
-def test_iniciar_plataforma_sin_archivo_usa_la_demo(tmp_path):
-    p = iniciar_plataforma(tmp_path / "no-existe.json")
-    assert len(p.usuarios) == len(crear_datos_demo().usuarios)
+def test_sensitive_data_does_not_change_the_score():
+    a, b = compatible_pair()
+    before = affinity(a, b)
+    a.politics, b.politics = "left", "right"
+    a.religion, b.religion = "atheist", "catholic"
+    assert affinity(a, b) == before
 
 
-def test_iniciar_plataforma_carga_los_datos_guardados(tmp_path):
-    ruta = tmp_path / "usuarios.json"
-    plataforma_con_pareja().guardar(ruta)
-    assert set(iniciar_plataforma(ruta).usuarios) == {"A", "B"}
+def test_city_scoring_ignores_case():
+    a, b = compatible_pair()
+    a.city = "MADRID"
+    assert affinity(a, b) == 100
 
 
-def test_iniciar_plataforma_aparta_un_archivo_danado(tmp_path, capsys):
-    ruta = tmp_path / "usuarios.json"
-    ruta.write_text("{roto", encoding="utf-8")
+def test_open_ended_option_is_supported():
+    assert "open to see where things go" in LOOKING_FOR
+    user = make_user(looking_for="open to see where things go")
+    assert user.looking_for == "open to see where things go"
 
-    p = iniciar_plataforma(ruta)
 
-    assert len(p.usuarios) == 8
-    assert not ruta.exists()
-    assert (tmp_path / "usuarios.corrupto.json").exists()
-    assert "Aviso" in capsys.readouterr().out
+# --- platform ----------------------------------------------------------
+def test_duplicate_names_are_rejected():
+    platform = platform_with_pair()
+    assert platform.add_user(make_user("A")) is False
+    assert len(platform.users) == 2
+
+
+def test_suggestions_are_sorted_high_to_low():
+    platform = Platform()
+    platform.add_user(make_user("A", disciplines={"painting", "dance"}))
+    platform.add_user(make_user("B", gender="man",
+                                interested_in={"woman"},
+                                disciplines={"painting"}))
+    platform.add_user(make_user("C", gender="man",
+                                interested_in={"woman"},
+                                disciplines={"painting", "dance"}))
+    names = [other.name for _, other in platform.suggestions("A")]
+    assert names == ["C", "B"]
+
+
+def test_suggestions_for_unknown_user_raise():
+    with pytest.raises(KeyError):
+        Platform().suggestions("Nobody")
+
+
+def test_matches_for_unknown_user_raise():
+    with pytest.raises(KeyError):
+        Platform().matches_for("Nobody")
+
+
+def test_unilateral_like_is_not_a_match():
+    platform = platform_with_pair()
+    assert platform.like("A", "B") is LikeResult.LIKE
+    assert platform.matches_for("A") == []
+
+
+def test_mutual_like_is_a_match():
+    platform = platform_with_pair()
+    platform.like("A", "B")
+    assert platform.like("B", "A") is LikeResult.MATCH
+    assert platform.matches_for("A") == ["B"]
+    assert platform.matches_for("B") == ["A"]
+
+
+def test_like_to_unknown_user():
+    platform = platform_with_pair()
+    assert platform.like("A", "Z") is LikeResult.UNKNOWN_USER
+
+
+def test_incompatible_like_is_not_stored():
+    platform = platform_with_pair()
+    platform.users["b"].looking_for = "friendship"
+    assert platform.like("A", "B") is LikeResult.INCOMPATIBLE
+    assert ("a", "b") not in platform.likes
+
+
+# --- persistence -------------------------------------------------------
+def test_save_and_load(tmp_path):
+    platform = platform_with_pair()
+    platform.like("A", "B")
+    path = tmp_path / "data.json"
+    platform.save(path)
+
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert saved["likes"] == [["A", "B"]]
+
+    loaded = Platform.load(path)
+    assert set(loaded.users) == {"a", "b"}
+    assert {user.name for user in loaded.users.values()} == {"A", "B"}
+    assert loaded.likes == {("a", "b")}
+    assert loaded.users["a"].disciplines == {"painting"}
+
+
+def test_save_leaves_no_temporary_files(tmp_path):
+    path = tmp_path / "data.json"
+    platform_with_pair().save(path)
+    assert sorted(file.name for file in tmp_path.iterdir()) == ["data.json"]
+
+
+def test_save_overwrites_without_corrupting_the_file(tmp_path):
+    path = tmp_path / "data.json"
+    platform = platform_with_pair()
+    platform.save(path)
+    platform.add_user(make_user("C"))
+    platform.save(path)
+    assert {user.name for user in Platform.load(path).users.values()} == {
+        "A", "B", "C"
+    }
+
+
+def test_load_corrupt_json(tmp_path):
+    path = tmp_path / "data.json"
+    path.write_text("{this is not json", encoding="utf-8")
+    with pytest.raises(InvalidDataError):
+        Platform.load(path)
+
+
+def test_load_missing_file(tmp_path):
+    with pytest.raises(InvalidDataError):
+        Platform.load(tmp_path / "does-not-exist.json")
+
+
+def test_load_incomplete_schema(tmp_path):
+    path = tmp_path / "data.json"
+    path.write_text('{"users": []}', encoding="utf-8")
+    with pytest.raises(InvalidDataError):
+        Platform.load(path)
+
+
+def test_load_invalid_user(tmp_path):
+    path = tmp_path / "data.json"
+    data = {"users": [{"name": "A"}], "likes": []}
+    path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(InvalidDataError):
+        Platform.load(path)
+
+
+def test_load_profile_with_invalid_data(tmp_path):
+    profile = make_user().to_dict()
+    profile["gender"] = "cat"
+    path = tmp_path / "data.json"
+    path.write_text(json.dumps({"users": [profile], "likes": []}),
+                    encoding="utf-8")
+    with pytest.raises(InvalidDataError):
+        Platform.load(path)
+
+
+def test_load_duplicate_names_ignoring_case(tmp_path):
+    first = make_user("Martin").to_dict()
+    second = make_user("martin").to_dict()
+    path = tmp_path / "data.json"
+    path.write_text(json.dumps({"users": [first, second], "likes": []}),
+                    encoding="utf-8")
+    with pytest.raises(InvalidDataError):
+        Platform.load(path)
+
+
+def test_load_like_to_unknown_user(tmp_path):
+    path = tmp_path / "data.json"
+    platform_with_pair().save(path)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["likes"].append(["A", "Z"])
+    path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(InvalidDataError):
+        Platform.load(path)
+
+
+def test_start_platform_without_file_uses_demo(tmp_path):
+    platform = start_platform(tmp_path / "does-not-exist.json")
+    assert len(platform.users) == len(create_demo_data().users)
+
+
+def test_start_platform_loads_saved_data(tmp_path):
+    path = tmp_path / "users.json"
+    platform_with_pair().save(path)
+    assert {user.name for user in start_platform(path).users.values()} == {
+        "A", "B"
+    }
+
+
+def test_start_platform_moves_a_damaged_file_aside(tmp_path, capsys):
+    path = tmp_path / "users.json"
+    path.write_text("{broken", encoding="utf-8")
+
+    platform = start_platform(path)
+
+    assert len(platform.users) == 8
+    assert not path.exists()
+    assert (tmp_path / "users.corrupt.json").exists()
+    assert "Warning" in capsys.readouterr().out
