@@ -42,6 +42,10 @@ Who are you? Lucia
 
 Names are **case- and accent-insensitive**: `Lucia`, `lucia` and `Lucía` all
 refer to the same profile, so logging in does not depend on how you type a name.
+Names and cities typed in lowercase or all caps are displayed properly
+capitalised (`marta` → `Marta`, `cadiz` → `Cadiz`), while mixed-case names such
+as `McDonald` are kept as typed. Existing profiles are normalised when loaded, so
+old lowercase values are fixed automatically.
 The gender questions also accept the plural forms `women` and `men`, as well as
 `nonbinary`, and will ask again if a value is not valid.
 

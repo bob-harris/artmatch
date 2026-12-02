@@ -127,6 +127,31 @@ def test_city_keeps_its_capitalisation():
     assert "Buenos Aires" in str(user)
 
 
+def test_lowercase_names_are_displayed_capitalised():
+    assert make_user(name="marta").name == "Marta"
+    assert make_user(name="PAKO").name == "Pako"
+
+
+def test_mixed_case_names_are_preserved():
+    assert make_user(name="McDonald").name == "McDonald"
+    assert make_user(name="van Gogh").name == "van Gogh"
+
+
+def test_lowercase_cities_are_displayed_capitalised():
+    assert make_user(city="cadiz").city == "Cadiz"
+    assert make_user(city="new york").city == "New York"
+    assert make_user(city="MADRID").city == "Madrid"
+
+
+def test_loaded_profiles_are_normalised():
+    raw = make_user().to_dict()
+    raw["name"] = "marta"
+    raw["city"] = "cadiz"
+    loaded = User.from_dict(raw)
+    assert loaded.name == "Marta"
+    assert loaded.city == "Cadiz"
+
+
 # --- console input ------------------------------------------------------
 def test_gender_identity_accepts_plurals_and_case(monkeypatch):
     monkeypatch.setattr("builtins.input", lambda _: "Women")
@@ -394,6 +419,16 @@ def test_main_menu_suggests_logging_in_when_a_name_is_typed(
     main_menu(platform_with_pair(), tmp_path / "users.json")
 
     assert "Choose 1) Log in first" in capsys.readouterr().out
+
+
+def test_user_menu_suggests_sending_a_like_when_a_name_is_typed(
+        tmp_path, monkeypatch, capsys):
+    answers = iter(["B", "0"])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+
+    user_menu(platform_with_pair(), "A", tmp_path / "users.json")
+
+    assert "Choose 2) Send a like first" in capsys.readouterr().out
 
 
 # --- persistence -------------------------------------------------------

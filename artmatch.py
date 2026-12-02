@@ -72,6 +72,13 @@ def _key(name: str) -> str:
     return "".join(char for char in decomposed if not unicodedata.combining(char))
 
 
+def _pretty(value: str) -> str:
+    """Capitalise text typed in all lower or all upper case."""
+    if value.islower() or value.isupper():
+        return value.title()
+    return value
+
+
 # ----------------------------------------------------------------------
 # USER
 # ----------------------------------------------------------------------
@@ -87,7 +94,7 @@ class User:
                  politics: Optional[str] = None,
                  religion: Optional[str] = None) -> None:
 
-        name = _text(name, "name")
+        name = _pretty(_text(name, "name"))
         if not name:
             raise ValueError("Name is required.")
 
@@ -98,7 +105,7 @@ class User:
         if gender not in GENDERS:
             raise ValueError(f"Invalid gender '{gender}'. Options: {GENDERS}")
 
-        city = _text(city, "city")
+        city = _pretty(_text(city, "city"))
         if not city:
             raise ValueError("City is required.")
 
@@ -609,6 +616,8 @@ def user_menu(platform: Platform, name: str,
             print("Your matches:", ", ".join(matches) if matches else "none yet")
         elif option == "0":
             break
+        elif platform.has_user(option):
+            print("That is a user name. Choose 2) Send a like first.")
         else:
             print("Invalid option.")
 
