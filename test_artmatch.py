@@ -6,9 +6,9 @@ import pytest
 
 from artmatch import (DATA_FILE, GENDERS, InvalidDataError, LikeResult,
                       LOOKING_FOR, Platform, User, affinity, ask_gender,
-                      ask_genders, create_demo_data, create_user_interactive,
-                      habit_similarity, is_compatible, jaccard, main_menu,
-                      start_platform, user_menu)
+                      ask_genders, compatibility_issues, create_demo_data,
+                      create_user_interactive, habit_similarity, is_compatible,
+                      jaccard, main_menu, start_platform, user_menu)
 
 
 def make_user(name="A", **changes):
@@ -122,34 +122,40 @@ def test_model_normalises_text():
     assert user.drinks == "never"
 
 
-def test_city_keeps_its_capitalisation():
+def test_city_is_capitalised_in_the_console():
     user = make_user(city="Buenos Aires")
+    assert user.city == "buenos aires"
     assert "Buenos Aires" in str(user)
 
 
-def test_lowercase_names_are_displayed_capitalised():
-    assert make_user(name="marta").name == "Marta"
-    assert make_user(name="PAKO").name == "Pako"
+def test_names_and_cities_are_stored_in_lowercase():
+    user = make_user(name="PAKO", city="EDINBURGH",
+                     politics="Green", religion="Spiritual")
+    assert user.name == "pako"
+    assert user.city == "edinburgh"
+    assert user.politics == "green"
+    assert user.religion == "spiritual"
 
 
-def test_mixed_case_names_are_preserved():
-    assert make_user(name="McDonald").name == "McDonald"
-    assert make_user(name="van Gogh").name == "van Gogh"
-
-
-def test_lowercase_cities_are_displayed_capitalised():
-    assert make_user(city="cadiz").city == "Cadiz"
-    assert make_user(city="new york").city == "New York"
-    assert make_user(city="MADRID").city == "Madrid"
+def test_names_and_cities_are_capitalised_only_for_display():
+    user = make_user(name="marta", city="cadiz")
+    assert user.name == "marta"
+    assert user.city == "cadiz"
+    assert user.display_name == "Marta"
+    assert user.display_city == "Cadiz"
+    assert str(user).startswith("Marta (")
+    assert ", Cadiz)" in str(user)
 
 
 def test_loaded_profiles_are_normalised():
     raw = make_user().to_dict()
-    raw["name"] = "marta"
-    raw["city"] = "cadiz"
+    raw["name"] = "MARTA"
+    raw["city"] = "CADIZ"
     loaded = User.from_dict(raw)
-    assert loaded.name == "Marta"
-    assert loaded.city == "Cadiz"
+    assert loaded.name == "marta"
+    assert loaded.city == "cadiz"
+    assert loaded.display_name == "Marta"
+    assert loaded.display_city == "Cadiz"
 
 
 # --- console input ------------------------------------------------------
@@ -199,13 +205,15 @@ def test_user_lookup_ignores_case():
     platform.add_user(make_user("Martin"))
     assert platform.has_user("martin")
     assert platform.has_user("MARTIN")
-    assert platform.get_user("mArTiN").name == "Martin"
+    assert platform.get_user("mArTiN").name == "martin"
+    assert platform.get_user("mArTiN").display_name == "Martin"
 
 
 def test_user_lookup_ignores_accents():
     platform = Platform()
     platform.add_user(make_user("Lucia"))
-    assert platform.get_user("Lucía").name == "Lucia"
+    assert platform.get_user("Lucía").name == "lucia"
+    assert platform.get_user("Lucía").display_name == "Lucia"
 
 
 def test_duplicate_names_are_rejected_regardless_of_case():
@@ -218,12 +226,21 @@ def test_likes_and_matches_ignore_name_case():
     platform = platform_with_pair()
     assert platform.like("a", "b") is LikeResult.LIKE
     assert platform.like("B", "A") is LikeResult.MATCH
-    assert platform.matches_for("a") == ["B"]
+    assert platform.matches_for("a") == ["b"]
 
 
 def test_unknown_user_lookup_raises():
     with pytest.raises(KeyError):
         Platform().get_user("Nobody")
+
+
+def test_compatibility_issues_reports_the_reason():
+    a = make_user("Pako", gender="man", interested_in={"woman"})
+    b = make_user("Sophia", gender="other", interested_in={"man"})
+    issues = compatibility_issues(a, b)
+    assert any("not interested in people whose gender is 'other'" in issue
+               for issue in issues)
+    assert not is_compatible(a, b)
 
 
 # --- hard filters ------------------------------------------------------
@@ -341,7 +358,7 @@ def test_suggestions_are_sorted_high_to_low():
                                 interested_in={"woman"},
                                 disciplines={"painting", "dance"}))
     names = [other.name for _, other in platform.suggestions("A")]
-    assert names == ["C", "B"]
+    assert names == ["c", "b"]
 
 
 def test_suggestions_for_unknown_user_raise():
@@ -364,8 +381,8 @@ def test_mutual_like_is_a_match():
     platform = platform_with_pair()
     platform.like("A", "B")
     assert platform.like("B", "A") is LikeResult.MATCH
-    assert platform.matches_for("A") == ["B"]
-    assert platform.matches_for("B") == ["A"]
+    assert platform.matches_for("A") == ["b"]
+    assert platform.matches_for("B") == ["a"]
 
 
 def test_like_to_unknown_user():
@@ -431,6 +448,34 @@ def test_user_menu_suggests_sending_a_like_when_a_name_is_typed(
     assert "Choose 2) Send a like first" in capsys.readouterr().out
 
 
+def test_suggestions_explain_why_profiles_were_excluded(
+        tmp_path, monkeypatch, capsys):
+    platform = platform_with_pair()
+    platform.users["b"].gender = "other"
+    answers = iter(["1", "0"])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+
+    user_menu(platform, "A", tmp_path / "users.json")
+
+    output = capsys.readouterr().out
+    assert "No compatible candidates" in output
+    assert "excluded: A is not interested in people whose gender is 'other'" in output
+
+
+def test_like_explains_why_profiles_are_incompatible(
+        tmp_path, monkeypatch, capsys):
+    platform = platform_with_pair()
+    platform.users["b"].gender = "other"
+    answers = iter(["2", "B", "0"])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+
+    user_menu(platform, "A", tmp_path / "users.json")
+
+    assert "not compatible: A is not interested in people whose gender is 'other'" in (
+        capsys.readouterr().out
+    )
+
+
 # --- persistence -------------------------------------------------------
 def test_save_and_load(tmp_path):
     platform = platform_with_pair()
@@ -439,13 +484,29 @@ def test_save_and_load(tmp_path):
     platform.save(path)
 
     saved = json.loads(path.read_text(encoding="utf-8"))
-    assert saved["likes"] == [["A", "B"]]
+    assert saved["likes"] == [["a", "b"]]
 
     loaded = Platform.load(path)
     assert set(loaded.users) == {"a", "b"}
-    assert {user.name for user in loaded.users.values()} == {"A", "B"}
+    assert {user.name for user in loaded.users.values()} == {"a", "b"}
     assert loaded.likes == {("a", "b")}
     assert loaded.users["a"].disciplines == {"painting"}
+
+
+def test_save_writes_every_text_field_in_lowercase(tmp_path):
+    platform = Platform()
+    platform.add_user(make_user("PAKO", city="EDINBURGH",
+                                politics="Green", religion="Spiritual"))
+    path = tmp_path / "data.json"
+    platform.save(path)
+
+    profile = json.loads(path.read_text(encoding="utf-8"))["users"][0]
+    assert profile["name"] == "pako"
+    assert profile["city"] == "edinburgh"
+    assert profile["politics"] == "green"
+    assert profile["religion"] == "spiritual"
+    assert all(value == value.lower() for value in profile["languages"])
+    assert all(value == value.lower() for value in profile["disciplines"])
 
 
 def test_save_leaves_no_temporary_files(tmp_path):
@@ -461,7 +522,7 @@ def test_save_overwrites_without_corrupting_the_file(tmp_path):
     platform.add_user(make_user("C"))
     platform.save(path)
     assert {user.name for user in Platform.load(path).users.values()} == {
-        "A", "B", "C"
+        "a", "b", "c"
     }
 
 
@@ -531,7 +592,7 @@ def test_start_platform_loads_saved_data(tmp_path):
     path = tmp_path / "users.json"
     platform_with_pair().save(path)
     assert {user.name for user in start_platform(path).users.values()} == {
-        "A", "B"
+        "a", "b"
     }
 
 
@@ -541,7 +602,7 @@ def test_start_platform_moves_a_damaged_file_aside(tmp_path, capsys):
 
     platform = start_platform(path)
 
-    assert len(platform.users) == 8
+    assert len(platform.users) == len(create_demo_data().users)
     assert not path.exists()
     assert (tmp_path / "users.corrupt.json").exists()
     assert "Warning" in capsys.readouterr().out

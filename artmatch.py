@@ -72,13 +72,6 @@ def _key(name: str) -> str:
     return "".join(char for char in decomposed if not unicodedata.combining(char))
 
 
-def _pretty(value: str) -> str:
-    """Capitalise text typed in all lower or all upper case."""
-    if value.islower() or value.isupper():
-        return value.title()
-    return value
-
-
 # ----------------------------------------------------------------------
 # USER
 # ----------------------------------------------------------------------
@@ -94,7 +87,7 @@ class User:
                  politics: Optional[str] = None,
                  religion: Optional[str] = None) -> None:
 
-        name = _pretty(_text(name, "name"))
+        name = _text(name, "name").lower()
         if not name:
             raise ValueError("Name is required.")
 
@@ -105,7 +98,7 @@ class User:
         if gender not in GENDERS:
             raise ValueError(f"Invalid gender '{gender}'. Options: {GENDERS}")
 
-        city = _pretty(_text(city, "city"))
+        city = _text(city, "city").lower()
         if not city:
             raise ValueError("City is required.")
 
@@ -142,6 +135,8 @@ class User:
         for field, value in (("politics", politics), ("religion", religion)):
             if value is not None and not isinstance(value, str):
                 raise ValueError(f"'{field}' must be text or None.")
+        politics = politics.strip().lower() if politics is not None else None
+        religion = religion.strip().lower() if religion is not None else None
 
         if not isinstance(min_age, int) or not isinstance(max_age, int):
             raise ValueError("min_age and max_age must be integers.")
@@ -153,10 +148,10 @@ class User:
             )
 
         # Identity and profile
-        self.name = name                       # display name
+        self.name = name                       # stored lowercase
         self.birth_date = birth_date           # date object
         self.gender = gender
-        self.city = city                       # shown as it was typed
+        self.city = city                       # stored lowercase
         self.languages = languages
 
         # Interests (used by the score)
@@ -189,6 +184,16 @@ class User:
         return _key(self.name)
 
     @property
+    def display_name(self) -> str:
+        """Capitalised name for the console; storage stays lowercase."""
+        return self.name.title()
+
+    @property
+    def display_city(self) -> str:
+        """Capitalised city for the console; storage stays lowercase."""
+        return self.city.title()
+
+    @property
     def age(self) -> int:
         today = date.today()
         born = self.birth_date
@@ -210,37 +215,49 @@ class User:
 
     def __str__(self) -> str:
         disciplines = ", ".join(sorted(self.disciplines))
-        return f"{self.name} ({self.age}, {self.city}) - {disciplines}"
+        return (f"{self.display_name} ({self.age}, {self.display_city}) - "
+                f"{disciplines}")
 
 
 # ----------------------------------------------------------------------
 # MATCHING LOGIC
 # ----------------------------------------------------------------------
+def compatibility_issues(a: User, b: User) -> list[str]:
+    """Human-readable reasons why the pair cannot be considered."""
+    issues = []
+    if a.key == b.key:
+        issues.append("they are the same profile")
+    if b.gender not in a.interested_in:
+        issues.append(
+            f"{a.display_name} is not interested in people whose "
+            f"gender is '{b.gender}'"
+        )
+    if a.gender not in b.interested_in:
+        issues.append(
+            f"{b.display_name} is not interested in people whose "
+            f"gender is '{a.gender}'"
+        )
+    if not (a.min_age <= b.age <= a.max_age):
+        issues.append(f"{b.display_name} is outside {a.display_name}'s age range")
+    if not (b.min_age <= a.age <= b.max_age):
+        issues.append(f"{a.display_name} is outside {b.display_name}'s age range")
+    if a.looking_for != b.looking_for:
+        issues.append(
+            f"they are looking for different things "
+            f"({a.looking_for} / {b.looking_for})"
+        )
+    if a.open_relationship != b.open_relationship:
+        issues.append("they disagree about open relationships")
+    if {a.wants_children, b.wants_children} == {"yes", "no"}:
+        issues.append("one wants children and the other does not")
+    if not (a.languages & b.languages):
+        issues.append("they have no language in common")
+    return issues
+
+
 def is_compatible(a: User, b: User) -> bool:
     """Hard filters. All of them must pass, in both directions."""
-    if a.key == b.key:
-        return False
-    # Each person must be interested in the other person's gender
-    if b.gender not in a.interested_in or a.gender not in b.interested_in:
-        return False
-    # Each person must be inside the other person's age range
-    if not (a.min_age <= b.age <= a.max_age):
-        return False
-    if not (b.min_age <= a.age <= b.max_age):
-        return False
-    # They must be looking for the same thing
-    if a.looking_for != b.looking_for:
-        return False
-    # Same stance on open relationships
-    if a.open_relationship != b.open_relationship:
-        return False
-    # One wants children and the other does not: incompatible
-    if {a.wants_children, b.wants_children} == {"yes", "no"}:
-        return False
-    # At least one language in common
-    if not (a.languages & b.languages):
-        return False
-    return True
+    return not compatibility_issues(a, b)
 
 
 def jaccard(set_a: set[str], set_b: set[str]) -> float:
@@ -290,7 +307,7 @@ class Platform:
 
     def add_user(self, user: User) -> bool:
         if user.key in self.users:
-            print(f"A user named {user.name} already exists.")
+            print(f"A user named {user.display_name} already exists.")
             return False
         self.users[user.key] = user
         return True
@@ -437,6 +454,9 @@ def create_demo_data() -> Platform:
         User("Elena", date(1992, 8, 17), "woman", "Valencia",
              {"film", "screenwriting", "theatre"}, {"spanish", "english"},
              "long-term relationship", {"man"}, 28, 40, wants_children="yes"),
+        User("Sophia", date(1985, 3, 17), "woman", "Ceuta",
+            {"film", "music"}, {"spanish", "english","italian"},
+            "long-term relationship", {"man"}, 28, 49, wants_children="no")
     ]
     for profile in profiles:
         platform.add_user(profile)
@@ -578,7 +598,7 @@ def create_user_interactive(platform: Platform,
 
     platform.add_user(user)
     save_platform(platform, path)
-    print(f"Profile created for {name}.")
+    print(f"Profile created for {user.display_name}.")
     return user
 
 
@@ -593,27 +613,44 @@ def user_menu(platform: Platform, name: str,
         option = input("> ").strip()
 
         if option == "1":
+            me = platform.get_user(name)
             suggestions = platform.suggestions(name)
             if not suggestions:
                 print("No compatible candidates right now.")
+                excluded = []
+                for other in platform.users.values():
+                    if other.key == me.key:
+                        continue
+                    issues = compatibility_issues(me, other)
+                    if issues:
+                        excluded.append(
+                            (affinity(me, other), other.display_name, issues[0])
+                        )
+                excluded.sort(key=lambda item: item[0], reverse=True)
+                for points, other_name, reason in excluded[:3]:
+                    print(f"  {points:>3} pts  {other_name} - excluded: {reason}")
             for points, other in suggestions:
                 print(f"  {points:>3} pts  {other}")
         elif option == "2":
             target = input("Who do you like? ").strip()
             result = platform.like(name, target)
             if result is LikeResult.MATCH:
-                print(f"It's a match with {platform.get_user(target).name}!")
+                print(f"It's a match with {platform.get_user(target).display_name}!")
             elif result is LikeResult.LIKE:
                 print("Like sent.")
             elif result is LikeResult.INCOMPATIBLE:
-                print("These profiles are not compatible.")
+                reason = compatibility_issues(platform.get_user(name),
+                                              platform.get_user(target))[0]
+                print(f"These profiles are not compatible: {reason}.")
             else:
                 print("That user does not exist.")
             if result in (LikeResult.MATCH, LikeResult.LIKE):
                 save_platform(platform, path)
         elif option == "3":
             matches = platform.matches_for(name)
-            print("Your matches:", ", ".join(matches) if matches else "none yet")
+            names = ", ".join(platform.get_user(match).display_name
+                              for match in matches)
+            print("Your matches:", names if matches else "none yet")
         elif option == "0":
             break
         elif platform.has_user(option):
@@ -632,7 +669,7 @@ def main_menu(platform: Platform, path: Path = DATA_FILE) -> None:
         if option == "1":
             name = input("Who are you? ").strip()
             if platform.has_user(name):
-                user_menu(platform, platform.get_user(name).name, path)
+                user_menu(platform, platform.get_user(name).display_name, path)
             else:
                 print("That user does not exist.")
         elif option == "2":
@@ -657,9 +694,13 @@ def start_platform(path: Path = DATA_FILE) -> Platform:
     """Load saved data, or start with the demo if it is missing or damaged."""
     path = Path(path)
     if not path.exists():
-        return create_demo_data()
+        demo = create_demo_data()
+        print(f"Starting with {len(demo.users)} sample profiles.")
+        return demo
     try:
-        return Platform.load(path)
+        platform = Platform.load(path)
+        print(f"Loaded {len(platform.users)} profiles from {path}.")
+        return platform
     except InvalidDataError as error:
         backup = path.with_name(f"{path.stem}.corrupt{path.suffix}")
         try:

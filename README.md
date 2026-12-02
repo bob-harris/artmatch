@@ -14,7 +14,8 @@ Matching happens in three steps:
 1. **Hard filters.** A profile is only considered a candidate if both directions
    pass: mutual interest in each other's gender, age ranges, the same kind of
    relationship, the same stance on open relationships, compatible views on
-   children, and at least one language in common.
+   children, and at least one language in common. If nobody passes, the console
+   lists the highest-scoring excluded profiles and the first filter they failed.
 2. **Affinity score (0-100).** Among compatible candidates, points are awarded
    for shared disciplines (60), languages (15), drinking and smoking habits (15)
    and city (10). Disciplines and languages use the Jaccard index: shared items
@@ -40,12 +41,11 @@ Who are you? Lucia
 
 (Actual output with the sample data in December 2026; ages change over time.)
 
-Names are **case- and accent-insensitive**: `Lucia`, `lucia` and `Lucía` all
-refer to the same profile, so logging in does not depend on how you type a name.
-Names and cities typed in lowercase or all caps are displayed properly
-capitalised (`marta` → `Marta`, `cadiz` → `Cadiz`), while mixed-case names such
-as `McDonald` are kept as typed. Existing profiles are normalised when loaded, so
-old lowercase values are fixed automatically.
+All text is stored in **lowercase** (names, cities, disciplines, languages,
+politics, religion). The console capitalises names and cities only for display
+(`marta` → `Marta`, `cadiz` → `Cadiz`). Lookups are case- and accent-insensitive,
+so `Lucia`, `lucia` and `Lucía` all refer to the same profile and logging in does
+not depend on how you type a name. Existing profiles are normalised when loaded.
 The gender questions also accept the plural forms `women` and `men`, as well as
 `nonbinary`, and will ask again if a value is not valid.
 
@@ -75,8 +75,12 @@ Requires Python 3.10 or later.
 python artmatch.py
 ```
 
-The first run loads 8 fictional profiles. From the menu you can create new
+The first run loads the sample profiles. From the menu you can create new
 profiles, see suggestions, send likes and check your matches.
+
+On startup the program tells you whether it loaded `users.json` or started with
+the sample data. Changes to `create_demo_data()` only appear when there is no
+saved file: delete `users.json` to see the sample profiles again.
 
 Changes are saved to `users.json` automatically after creating a profile or
 sending a like, so closing the terminal does not lose them. The file always lives
@@ -119,6 +123,8 @@ with the GDPR (explicit consent, right to erasure, etc.).
   points to an existing user) and raises `InvalidDataError` if anything is off.
 - Names are identified by a canonical key that ignores case and accents, which
   also prevents duplicate profiles such as `Martin` and `martin`.
+- All text is stored in lowercase; capitalisation is applied only when printing
+  names and cities. This keeps the JSON consistent and the comparisons simple.
 
 ## Next phases
 
