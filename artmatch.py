@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 import unicodedata
+from dataclasses import dataclass, fields, replace
 from datetime import date
 from enum import Enum
 from pathlib import Path
@@ -72,40 +73,54 @@ def _key(name: str) -> str:
     return "".join(char for char in decomposed if not unicodedata.combining(char))
 
 
+def _keys(values: Iterable[str]) -> set[str]:
+    """Canonical keys for a set of words, so 'inglés' and 'ingles' match."""
+    return {_key(value) for value in values}
+
+
 # ----------------------------------------------------------------------
 # USER
 # ----------------------------------------------------------------------
+@dataclass(frozen=True)
 class User:
-    """A person's profile. Every field is validated when it is created."""
+    """A person's profile. Immutable: every change creates a new, validated profile."""
 
-    def __init__(self, name: str, birth_date: date, gender: str, city: str,
-                 disciplines: Iterable[str], languages: Iterable[str],
-                 looking_for: str, interested_in: Iterable[str],
-                 min_age: int = MIN_AGE, max_age: int = MAX_AGE,
-                 open_relationship: bool = False, drinks: str = "never",
-                 smokes: str = "never", wants_children: str = "open",
-                 politics: Optional[str] = None,
-                 religion: Optional[str] = None) -> None:
+    name: str
+    birth_date: date
+    gender: str
+    city: str
+    disciplines: frozenset[str]
+    languages: frozenset[str]
+    looking_for: str
+    interested_in: frozenset[str]
+    min_age: int = MIN_AGE
+    max_age: int = MAX_AGE
+    open_relationship: bool = False
+    drinks: str = "never"
+    smokes: str = "never"
+    wants_children: str = "open"
 
-        name = _text(name, "name").lower()
+    def __post_init__(self) -> None:
+        """Validate and normalise every field. Runs on creation and on every replace()."""
+        name = _text(self.name, "name").lower()
         if not name:
             raise ValueError("Name is required.")
 
-        if not isinstance(birth_date, date):
+        if not isinstance(self.birth_date, date):
             raise ValueError("birth_date must be a date object.")
 
-        gender = _text(gender, "gender").lower()
+        gender = _text(self.gender, "gender").lower()
         if gender not in GENDERS:
             raise ValueError(f"Invalid gender '{gender}'. Options: {GENDERS}")
 
-        city = _text(city, "city").lower()
+        city = _text(self.city, "city").lower()
         if not city:
             raise ValueError("City is required.")
 
-        disciplines = _non_empty_set(disciplines, "disciplines")
-        languages = _non_empty_set(languages, "languages")
+        disciplines = frozenset(_non_empty_set(self.disciplines, "disciplines"))
+        languages = frozenset(_non_empty_set(self.languages, "languages"))
 
-        interested_in = _non_empty_set(interested_in, "interested_in")
+        interested_in = frozenset(_non_empty_set(self.interested_in, "interested_in"))
         unknown_genders = interested_in - set(GENDERS)
         if unknown_genders:
             raise ValueError(
@@ -113,65 +128,42 @@ class User:
                 f"Options: {GENDERS}"
             )
 
-        looking_for = _text(looking_for, "looking_for").lower()
+        looking_for = _text(self.looking_for, "looking_for").lower()
         if looking_for not in LOOKING_FOR:
             raise ValueError(
                 f"Invalid looking_for '{looking_for}'. Options: {LOOKING_FOR}"
             )
 
-        wants_children = _text(wants_children, "wants_children").lower()
+        wants_children = _text(self.wants_children, "wants_children").lower()
         if wants_children not in WANTS_CHILDREN:
             raise ValueError(f"Invalid wants_children. Options: {WANTS_CHILDREN}")
 
-        drinks = _text(drinks, "drinks").lower()
-        smokes = _text(smokes, "smokes").lower()
+        drinks = _text(self.drinks, "drinks").lower()
+        smokes = _text(self.smokes, "smokes").lower()
         for habit in (drinks, smokes):
             if habit not in HABITS:
                 raise ValueError(f"Invalid habit '{habit}'. Options: {HABITS}")
 
-        if not isinstance(open_relationship, bool):
+        if not isinstance(self.open_relationship, bool):
             raise ValueError("open_relationship must be True or False.")
 
-        for field, value in (("politics", politics), ("religion", religion)):
-            if value is not None and not isinstance(value, str):
-                raise ValueError(f"'{field}' must be text or None.")
-        politics = politics.strip().lower() if politics is not None else None
-        religion = religion.strip().lower() if religion is not None else None
-
-        if not isinstance(min_age, int) or not isinstance(max_age, int):
+        if not isinstance(self.min_age, int) or not isinstance(self.max_age, int):
             raise ValueError("min_age and max_age must be integers.")
 
-        if not (MIN_AGE <= min_age <= max_age <= MAX_AGE):
+        if not (MIN_AGE <= self.min_age <= self.max_age <= MAX_AGE):
             raise ValueError(
-                f"Invalid age range ({min_age}-{max_age}): it must satisfy "
+                f"Invalid age range ({self.min_age}-{self.max_age}): it must satisfy "
                 f"{MIN_AGE} <= min_age <= max_age <= {MAX_AGE}."
             )
 
-        # Identity and profile
-        self.name = name                       # stored lowercase
-        self.birth_date = birth_date           # date object
-        self.gender = gender
-        self.city = city                       # stored lowercase
-        self.languages = languages
-
-        # Interests (used by the score)
-        self.disciplines = disciplines
-
-        # Preferences (used by the filters)
-        self.looking_for = looking_for
-        self.interested_in = interested_in
-        self.min_age = min_age
-        self.max_age = max_age
-        self.open_relationship = open_relationship
-        self.wants_children = wants_children
-
-        # Habits
-        self.drinks = drinks
-        self.smokes = smokes
-
-        # Sensitive data: optional and NOT used in the score
-        self.politics = politics
-        self.religion = religion
+        normalised = {
+            "name": name, "gender": gender, "city": city,
+            "disciplines": disciplines, "languages": languages,
+            "looking_for": looking_for, "interested_in": interested_in,
+            "wants_children": wants_children, "drinks": drinks, "smokes": smokes,
+        }
+        for field, value in normalised.items():
+            object.__setattr__(self, field, value)
 
         if self.age < MIN_AGE:
             raise ValueError(
@@ -201,7 +193,7 @@ class User:
         return today.year - born.year - before_birthday
 
     def to_dict(self) -> dict:
-        data = self.__dict__.copy()
+        data = {field.name: getattr(self, field.name) for field in fields(self)}
         data["birth_date"] = self.birth_date.isoformat()
         for field in ("disciplines", "languages", "interested_in"):
             data[field] = sorted(data[field])   # JSON does not support sets
@@ -209,7 +201,9 @@ class User:
 
     @classmethod
     def from_dict(cls, data: dict) -> User:
-        values = dict(data)
+        """Unknown keys are ignored, so files saved by older versions still load."""
+        known = {field.name for field in fields(cls)}
+        values = {key: value for key, value in data.items() if key in known}
         values["birth_date"] = date.fromisoformat(values["birth_date"])
         return cls(**values)
 
@@ -250,7 +244,7 @@ def compatibility_issues(a: User, b: User) -> list[str]:
         issues.append("they disagree about open relationships")
     if {a.wants_children, b.wants_children} == {"yes", "no"}:
         issues.append("one wants children and the other does not")
-    if not (a.languages & b.languages):
+    if not (_keys(a.languages) & _keys(b.languages)):
         issues.append("they have no language in common")
     return issues
 
@@ -277,9 +271,9 @@ def affinity(a: User, b: User) -> int:
     """Score from 0 to 100 between two already compatible users."""
     habits = (habit_similarity(a.drinks, b.drinks) +
               habit_similarity(a.smokes, b.smokes)) / 2
-    same_city = a.city.casefold() == b.city.casefold()
-    points = (WEIGHT_DISCIPLINES * jaccard(a.disciplines, b.disciplines)
-              + WEIGHT_LANGUAGES * jaccard(a.languages, b.languages)
+    same_city = _key(a.city) == _key(b.city)
+    points = (WEIGHT_DISCIPLINES * jaccard(_keys(a.disciplines), _keys(b.disciplines))
+              + WEIGHT_LANGUAGES * jaccard(_keys(a.languages), _keys(b.languages))
               + WEIGHT_HABITS * habits
               + WEIGHT_CITY * same_city)
     return round(points)
@@ -354,11 +348,7 @@ class Platform:
     def update_user(self, user_name: str, **changes) -> User:
         """Validate and apply changes to a profile, remapping likes if renamed."""
         current = self.get_user(user_name)
-        data = current.to_dict()
-        data.update(changes)
-        if isinstance(data.get("birth_date"), date):
-            data["birth_date"] = data["birth_date"].isoformat()
-        updated = User.from_dict(data)
+        updated = replace(current, **changes)
 
         old_key, new_key = current.key, updated.key
         if new_key != old_key and new_key in self.users:
@@ -612,17 +602,13 @@ def create_user_interactive(platform: Platform,
     drinks = ask_option("Do you drink alcohol?", HABITS)
     smokes = ask_option("Do you smoke?", HABITS)
 
-    print("The following fields are optional (press Enter to skip).")
-    politics = ask_text("Political orientation: ", required=False) or None
-    religion = ask_text("Religious orientation: ", required=False) or None
-
     try:
         user = User(
             name=name, birth_date=birth_date, gender=gender, city=city,
             disciplines=disciplines, languages=languages, looking_for=looking_for,
             interested_in=interested_in, min_age=min_age, max_age=max_age,
             open_relationship=open_relationship, drinks=drinks, smokes=smokes,
-            wants_children=wants_children, politics=politics, religion=religion,
+            wants_children=wants_children,
         )
     except ValueError as error:
         print(f"Could not create the profile: {error}")
@@ -648,8 +634,6 @@ EDITABLE_FIELDS = (
     ("wants_children", "Wants children"),
     ("drinks", "Drinks"),
     ("smokes", "Smokes"),
-    ("politics", "Politics"),
-    ("religion", "Religion"),
 )
 
 
@@ -692,12 +676,6 @@ def _ask_new_profile_value(field: str):
         ),
         "drinks": lambda: ask_option("Do you drink alcohol?", HABITS),
         "smokes": lambda: ask_option("Do you smoke?", HABITS),
-        "politics": lambda: ask_text(
-            "New political orientation: ", required=False
-        ) or None,
-        "religion": lambda: ask_text(
-            "New religious orientation: ", required=False
-        ) or None,
     }
     return prompts[field]()
 

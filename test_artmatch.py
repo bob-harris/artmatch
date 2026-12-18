@@ -1,5 +1,6 @@
 """ArtMatch tests. Run with:  pytest -v"""
 import json
+from dataclasses import FrozenInstanceError, replace
 from datetime import date
 
 import pytest
@@ -85,8 +86,6 @@ def test_habit_similarity():
     {"wants_children": 5},
     {"drinks": 5},
     {"smokes": 5},
-    {"politics": 5},
-    {"religion": 5},
     {"min_age": "18"},
     {"max_age": 99.5},
     {"disciplines": "painting"},
@@ -129,12 +128,9 @@ def test_city_is_capitalised_in_the_console():
 
 
 def test_names_and_cities_are_stored_in_lowercase():
-    user = make_user(name="PAKO", city="EDINBURGH",
-                     politics="Green", religion="Spiritual")
+    user = make_user(name="PAKO", city="EDINBURGH")
     assert user.name == "pako"
     assert user.city == "edinburgh"
-    assert user.politics == "green"
-    assert user.religion == "spiritual"
 
 
 def test_names_and_cities_are_capitalised_only_for_display():
@@ -183,8 +179,7 @@ def test_invalid_habit_raises():
 
 
 def test_dictionary_round_trip():
-    original = make_user("A", disciplines={"painting", "dance"},
-                         politics="green")
+    original = make_user("A", disciplines={"painting", "dance"})
     copy = User.from_dict(original.to_dict())
     assert copy.to_dict() == original.to_dict()
 
@@ -195,8 +190,31 @@ def test_dictionary_does_not_store_unused_data():
         "name", "birth_date", "gender", "city", "languages", "disciplines",
         "looking_for", "interested_in", "min_age", "max_age",
         "open_relationship", "wants_children", "drinks", "smokes",
-        "politics", "religion",
     }
+
+
+def test_old_files_with_removed_fields_still_load():
+    raw = make_user().to_dict()
+    raw["politics"] = "green"
+    raw["religion"] = "spiritual"
+    loaded = User.from_dict(raw)
+    assert "politics" not in loaded.to_dict()
+    assert loaded.name == "a"
+
+
+def test_user_is_immutable():
+    user = make_user()
+    with pytest.raises(FrozenInstanceError):
+        user.looking_for = "friendship"
+    assert user.looking_for == "long-term relationship"
+
+
+def test_replace_validates_the_new_values():
+    user = make_user()
+    with pytest.raises(ValueError):
+        replace(user, looking_for="whatever")
+    with pytest.raises(ValueError):
+        replace(user, min_age=40, max_age=30)
 
 
 # --- case-insensitive names --------------------------------------------
@@ -256,50 +274,59 @@ def test_user_is_not_compatible_with_itself():
 
 def test_gender_not_wanted():
     a, b = compatible_pair()
-    b.interested_in = {"man"}   # B is no longer interested in women
+    b = replace(b, interested_in={"man"})   # B is no longer interested in women
     assert not is_compatible(a, b)
 
 
 def test_outside_age_range():
     a, b = compatible_pair()
-    a.max_age = 20
+    a = replace(a, max_age=20)
     assert not is_compatible(a, b)
 
 
 def test_age_limits_are_inclusive():
     a, b = compatible_pair()
-    a.min_age = a.max_age = b.age
-    b.min_age = b.max_age = a.age
+    a = replace(a, min_age=b.age, max_age=b.age)
+    b = replace(b, min_age=a.age, max_age=a.age)
     assert is_compatible(a, b)
 
 
 def test_different_looking_for():
     a, b = compatible_pair()
-    b.looking_for = "something casual"
+    b = replace(b, looking_for="something casual")
     assert not is_compatible(a, b)
 
 
 def test_children_incompatible():
     a, b = compatible_pair()
-    a.wants_children, b.wants_children = "yes", "no"
+    a = replace(a, wants_children="yes")
+    b = replace(b, wants_children="no")
     assert not is_compatible(a, b)
 
 
 def test_open_to_children_is_compatible():
     a, b = compatible_pair()
-    a.wants_children, b.wants_children = "yes", "open"
+    a = replace(a, wants_children="yes")
+    b = replace(b, wants_children="open")
     assert is_compatible(a, b)
 
 
 def test_no_common_language():
     a, b = compatible_pair()
-    b.languages = {"french"}
+    b = replace(b, languages={"french"})
     assert not is_compatible(a, b)
+
+
+def test_accents_are_ignored_when_comparing_languages():
+    a, b = compatible_pair()
+    a = replace(a, languages={"inglés"})
+    b = replace(b, languages={"ingles"})
+    assert is_compatible(a, b)
 
 
 def test_different_open_relationship_stance():
     a, b = compatible_pair()
-    b.open_relationship = True
+    b = replace(b, open_relationship=True)
     assert not is_compatible(a, b)
 
 
@@ -321,17 +348,23 @@ def test_more_shared_disciplines_scores_higher():
     assert affinity(a, many) > affinity(a, few)
 
 
-def test_sensitive_data_does_not_change_the_score():
-    a, b = compatible_pair()
-    before = affinity(a, b)
-    a.politics, b.politics = "left", "right"
-    a.religion, b.religion = "atheist", "catholic"
-    assert affinity(a, b) == before
-
-
 def test_city_scoring_ignores_case():
     a, b = compatible_pair()
-    a.city = "MADRID"
+    a = replace(a, city="MADRID")
+    assert affinity(a, b) == 100
+
+
+def test_city_scoring_ignores_accents():
+    a, b = compatible_pair()
+    a = replace(a, city="Cádiz")
+    b = replace(b, city="cadiz")
+    assert affinity(a, b) == 100
+
+
+def test_discipline_scoring_ignores_accents():
+    a, b = compatible_pair()
+    a = replace(a, disciplines={"fotografía"})
+    b = replace(b, disciplines={"fotografia"})
     assert affinity(a, b) == 100
 
 
@@ -392,7 +425,7 @@ def test_like_to_unknown_user():
 
 def test_incompatible_like_is_not_stored():
     platform = platform_with_pair()
-    platform.users["b"].looking_for = "friendship"
+    platform.users["b"] = replace(platform.users["b"], looking_for="friendship")
     assert platform.like("A", "B") is LikeResult.INCOMPATIBLE
     assert ("a", "b") not in platform.likes
 
@@ -418,6 +451,13 @@ def test_update_user_remaps_likes_after_a_rename():
     assert platform.likes == {("c", "b"), ("b", "c")}
     assert platform.matches_for("C") == ["b"]
     assert platform.matches_for("B") == ["c"]
+
+
+def test_update_user_with_invalid_value_keeps_the_profile():
+    platform = platform_with_pair()
+    with pytest.raises(ValueError):
+        platform.update_user("A", looking_for="whatever")
+    assert platform.get_user("A").looking_for == "long-term relationship"
 
 
 def test_update_user_rejects_a_duplicate_name():
@@ -457,7 +497,7 @@ def test_creating_a_profile_saves_it_immediately(tmp_path, monkeypatch):
     answers = iter([
         "Pako", "1985-03-15", "Man", "Edinburgh", "Music, Cinema",
         "Italian, Spanish, English", "Open to see where things go", "Women",
-        "28", "50", "No", "No", "Never", "Never", "", "Spiritual",
+        "28", "50", "No", "No", "Never", "Never",
     ])
     monkeypatch.setattr("builtins.input", lambda _: next(answers))
     path = tmp_path / "users.json"
@@ -501,7 +541,7 @@ def test_user_menu_suggests_sending_a_like_when_a_name_is_typed(
 def test_suggestions_explain_why_profiles_were_excluded(
         tmp_path, monkeypatch, capsys):
     platform = platform_with_pair()
-    platform.users["b"].gender = "other"
+    platform.users["b"] = replace(platform.users["b"], gender="other")
     answers = iter(["1", "0"])
     monkeypatch.setattr("builtins.input", lambda _: next(answers))
 
@@ -515,7 +555,7 @@ def test_suggestions_explain_why_profiles_were_excluded(
 def test_like_explains_why_profiles_are_incompatible(
         tmp_path, monkeypatch, capsys):
     platform = platform_with_pair()
-    platform.users["b"].gender = "other"
+    platform.users["b"] = replace(platform.users["b"], gender="other")
     answers = iter(["2", "B", "0"])
     monkeypatch.setattr("builtins.input", lambda _: next(answers))
 
@@ -587,16 +627,13 @@ def test_save_and_load(tmp_path):
 
 def test_save_writes_every_text_field_in_lowercase(tmp_path):
     platform = Platform()
-    platform.add_user(make_user("PAKO", city="EDINBURGH",
-                                politics="Green", religion="Spiritual"))
+    platform.add_user(make_user("PAKO", city="EDINBURGH"))
     path = tmp_path / "data.json"
     platform.save(path)
 
     profile = json.loads(path.read_text(encoding="utf-8"))["users"][0]
     assert profile["name"] == "pako"
     assert profile["city"] == "edinburgh"
-    assert profile["politics"] == "green"
-    assert profile["religion"] == "spiritual"
     assert all(value == value.lower() for value in profile["languages"])
     assert all(value == value.lower() for value in profile["disciplines"])
 

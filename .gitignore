@@ -1,6 +1,7 @@
-# Personal data: never versioned
+# Personal data and temporary files: never versioned
 users.json
 users.*.json
+*.tmp
 
 # Virtual environments and Python caches
 .venv/

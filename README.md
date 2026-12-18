@@ -42,11 +42,17 @@ Who are you? Lucia
 
 (Actual output with the sample data in December 2026; ages change over time.)
 
-All text is stored in **lowercase** (names, cities, disciplines, languages,
-politics, religion). The console capitalises names and cities only for display
+All text is stored in **lowercase** (names, cities, disciplines, languages).
+The console capitalises names and cities only for display
 (`marta` → `Marta`, `cadiz` → `Cadiz`). Lookups are case- and accent-insensitive,
 so `Lucia`, `lucia` and `Lucía` all refer to the same profile and logging in does
-not depend on how you type a name. Existing profiles are normalised when loaded.
+not depend on how you type a name. Accents are also ignored when comparing
+languages and disciplines, so `inglés` and `ingles` count as the same language.
+Existing profiles are normalised when loaded.
+
+Profiles are **immutable** once created: every change (for example in
+`4) Edit profile`) builds a new profile and validates it again, so an invalid
+value can never be stored.
 The gender questions also accept the plural forms `women` and `men`, as well as
 `nonbinary`, and will ask again if a value is not valid.
 
@@ -112,9 +118,8 @@ request.
 ## Privacy
 
 All profiles are fictional. **Only data that is used** by the filters or the
-score is collected: height, marital status and drug use are not requested.
-Political and religious orientation are optional and **not used in the score**.
-`users.json` is listed in `.gitignore`, so local data is never pushed to the
+score is collected: height, marital status, drug use, political and religious
+orientation are not requested. `users.json` is listed in `.gitignore`, so local data is never pushed to the
 repository. The `5) Delete account` option removes a profile and all its likes,
 covering the right to erasure. If the app were released with real people it
 would also have to comply with the rest of the GDPR (explicit consent, etc.).
