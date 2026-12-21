@@ -1,6 +1,6 @@
 # ArtMatch (console version)
 
-[![tests](https://github.com/bob-harris/artmatch/actions/workflows/tests.yml/badge.svg)](https://github.com/bob-harris/artmatch/actions/workflows/tests.yml)
+[![tests](https://github.com/pakovega/artmatch/actions/workflows/tests.yml/badge.svg)](https://github.com/pakovega/artmatch/actions/workflows/tests.yml)
 
 Affinity engine for a dating app **exclusively for artists**: people match based
 on the artistic disciplines they share and their personal preferences. This
